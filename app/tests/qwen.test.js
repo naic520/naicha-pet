@@ -14,6 +14,11 @@ assert.deepEqual(Object.keys(PERSONAS), ["milk", "naic", "disguise"]);
 assert.match(PERSONAS.milk.prompt, /奶茶/);
 assert.match(PERSONAS.naic.prompt, /记账|记一笔/);
 assert.match(PERSONAS.disguise.prompt, /结巴/);
+assert.match(PERSONAS.milk.prompt, /实龄七岁/);
+assert.match(PERSONAS.milk.prompt, /护符/);
+assert.match(PERSONAS.milk.prompt, /奶油/);
+assert.match(PERSONAS.naic.prompt, /不是怕自己受伤，而是怕自己伤到对方/);
+assert.match(PERSONAS.naic.prompt, /她是我……想成为的样子/);
 
 const messages = toChatMessages("milk", [
   { role: "user", text: "我回来啦" },
@@ -33,6 +38,7 @@ assert.equal(Array.from(sanitizeModelText("好".repeat(200))).length, 120);
 assert.equal(disguiseReplyIsSafe("我、我回来啦……你、你还好吗？"), true);
 assert.equal(disguiseReplyIsSafe("奶茶回来啦。"), false);
 assert.equal(disguiseReplyIsSafe("我只是在练习语气。"), false);
+assert.equal(disguiseReplyIsSafe("我只是在模仿她。"), false);
 assert.equal(disguiseReplyIsSafe("我回来啦。"), false);
 assert.ok(fallbackLine("disguise").includes("、"));
 assert.ok(fallbackLine("naic").length > 0);
