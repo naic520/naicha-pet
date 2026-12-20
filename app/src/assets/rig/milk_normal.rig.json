@@ -47,10 +47,10 @@
   ],
   "status": "pilot asset split; not wired into renderer yet",
   "headCutY": 468,
-  "bodyOverlapStartY": 446,
-  "note": "Head nod (1.2° max) is live in renderer for milk normal standing idle tilt; tail layer generated and wired next, root region x<585 kept in body for overlap.",
+  "bodyOverlapStartY": 469,
+  "note": "v0.14.3 ghost fix attempt: body starts at y469 (no duplicated head band); all tail pixels removed from body. Needs live visual QA.",
   "tailCandidate": {
-    "status": "promoted to parts/tail; cream interior+dilation, external x>=585 removed from body, root retained"
+    "status": "tail fully removed from body (no static twin); root relies on pivot overlap"
   },
   "handCandidates": {
     "left": {

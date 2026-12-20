@@ -16,7 +16,7 @@ RIG = ROOT / "app" / "src" / "assets" / "rig"
 RIG.mkdir(parents=True, exist_ok=True)
 
 HEAD_CUT = 468      # last row belonging to the head layer
-BODY_OVERLAP = 446  # first row of the body layer (behind the head; wide overlap for the pivot)
+BODY_OVERLAP = 469  # first row of the body layer: no duplicated head pixels behind the moving head
 PIVOT = (375, 460)  # neck pivot in the shared 750x1000 frame
 
 base = Image.open(FRAMES / "milk_normal.png").convert("RGBA")
@@ -50,9 +50,8 @@ tail_arr = np.zeros((1000, 750, 4), dtype=np.uint8)
 tail_arr[tail_bin] = a[tail_bin]
 tail = Image.fromarray(tail_arr, "RGBA")
 tail.save(RIG / "milk_normal_tail.png", optimize=True)
-# External (right-of-root) tail is removed from the body; root x<585 stays covered by skirt.
-external = tail_bin & (np.arange(750)[None, :] >= 585)
-b[external] = 0
+# Remove every tail pixel from the body so the rotating tail has no static twin.
+b[tail_bin] = 0
 Image.fromarray(h, "RGBA").save(RIG / "milk_normal_head.png", optimize=True)
 Image.fromarray(b, "RGBA").save(RIG / "milk_normal_body.png", optimize=True)
 
