@@ -1,7 +1,7 @@
 {
   "name": "naic-milk-tea-pet",
   "productName": "奶茶桌宠",
-  "version": "0.14.5",
+  "version": "0.14.6",
   "description": "奶茶 / 异教徒 naic 透明桌面宠物（Electron）—— 眨眼与任务栏吸附版",
   "main": "src/main.js",
   "private": true,

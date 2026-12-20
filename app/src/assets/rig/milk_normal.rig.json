@@ -46,9 +46,9 @@
     "eye sublayers"
   ],
   "status": "pilot asset split; not wired into renderer yet",
-  "headCutY": 468,
-  "bodyOverlapStartY": 469,
-  "note": "v0.14.4: tail mask dilated to MaxFilter19 so the complete outer fringe is gone from body externally; body keeps root x<585 for hidden overlap. Head has no duplicated band (body starts y469).",
+  "headCutY": 480,
+  "bodyOverlapStartY": 481,
+  "note": "v0.14.6: head cut lowered to y480 to include residual chin/hair tips below the old y468 cut; body starts y481 strictly disjoint. Tail fully removed from body (v0.14.5).",
   "tailCandidate": {
     "status": "tail fully removed from body (no static twin); root relies on pivot overlap"
   },

@@ -15,8 +15,8 @@ FRAMES = ROOT / "app" / "src" / "assets" / "frames"
 RIG = ROOT / "app" / "src" / "assets" / "rig"
 RIG.mkdir(parents=True, exist_ok=True)
 
-HEAD_CUT = 468      # last row belonging to the head layer
-BODY_OVERLAP = 469  # first row of the body layer: no duplicated head pixels behind the moving head
+HEAD_CUT = 480      # last row belonging to the head layer (covers all chin/hair tips; no static head crumbs)
+BODY_OVERLAP = 481  # first row of the body layer: strictly disjoint from the moving head
 PIVOT = (375, 460)  # neck pivot in the shared 750x1000 frame
 
 base = Image.open(FRAMES / "milk_normal.png").convert("RGBA")
