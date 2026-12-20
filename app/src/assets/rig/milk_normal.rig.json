@@ -1,0 +1,85 @@
+{
+  "id": "milk_normal",
+  "canvas": [
+    750,
+    1000
+  ],
+  "source": "frames/milk_normal.png",
+  "pivot": [
+    375,
+    460
+  ],
+  "maxDegrees": 1.2,
+  "parts": [
+    {
+      "id": "body",
+      "file": "milk_normal_body.png",
+      "z": 0
+    },
+    {
+      "id": "tail",
+      "file": "milk_normal_tail.png",
+      "z": 5,
+      "pivot": [
+        580,
+        790
+      ],
+      "maxDegrees": 2.0
+    },
+    {
+      "id": "head",
+      "file": "milk_normal_head.png",
+      "z": 10,
+      "pivot": [
+        375,
+        460
+      ],
+      "maxDegrees": 1.2
+    }
+  ],
+  "eyes": {
+    "note": "existing full-frame blink/gaze overlays are the eye stage; rig will route head-clipped gaze variants next"
+  },
+  "notYetSplit": [
+    "leftArm upper",
+    "rightArm upper",
+    "eye sublayers"
+  ],
+  "status": "pilot asset split; not wired into renderer yet",
+  "headCutY": 468,
+  "bodyOverlapStartY": 446,
+  "note": "Head nod (1.2° max) is live in renderer for milk normal standing idle tilt; tail layer generated and wired next, root region x<585 kept in body for overlap.",
+  "tailCandidate": {
+    "status": "promoted to parts/tail; cream interior+dilation, external x>=585 removed from body, root retained"
+  },
+  "handCandidates": {
+    "left": {
+      "file": "milk_normal_hand_left_candidate.png",
+      "pivot": [
+        206,
+        651
+      ],
+      "bbox": [
+        137,
+        632,
+        236,
+        716
+      ]
+    },
+    "right": {
+      "file": "milk_normal_hand_right_candidate.png",
+      "pivot": [
+        544,
+        651
+      ],
+      "bbox": [
+        514,
+        632,
+        613,
+        716
+      ]
+    },
+    "coverage": "white glove + ruffled cuff + ink outline only",
+    "status": "candidate only; upper sleeves stay in body; not wired"
+  }
+}

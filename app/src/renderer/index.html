@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>奶茶桌宠</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="stage" aria-label="奶茶桌宠">
+    <div id="bubble" role="status" aria-live="polite" aria-hidden="true"><span id="bubble-text"></span></div>
+    <div id="pet-slot" aria-label="桌宠本体">
+      <div id="pet-tilt">
+        <div id="pet-breath">
+          <div id="seat-shadow" aria-hidden="true"></div>
+          <img id="sprite-prev" class="sprite-layer" alt="" aria-hidden="true" draggable="false">
+          <img id="sprite" class="sprite-layer" alt="奶茶桌宠立绘" draggable="false">
+          <img id="sprite-gaze" class="sprite-layer" alt="" aria-hidden="true" draggable="false">
+          <img id="sprite-blink" class="sprite-layer" alt="" aria-hidden="true" draggable="false">
+          <img id="rig-body" class="sprite-layer rig-layer" alt="" aria-hidden="true" draggable="false">
+          <img id="rig-tail" class="sprite-layer rig-layer" alt="" aria-hidden="true" draggable="false">
+          <img id="rig-head" class="sprite-layer rig-layer" alt="" aria-hidden="true" draggable="false">
+        </div>
+      </div>
+    </div>
+    <div id="hint" aria-hidden="true">拖动我可以换位置 · 单击换表情 · 右键菜单</div>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

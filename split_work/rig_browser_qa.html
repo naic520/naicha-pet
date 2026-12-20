@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#f8f0e8;width:2250px;height:1000px;overflow:hidden}
+  .cell{position:absolute;top:0;width:750px;height:1000px;overflow:hidden}
+  .cell:nth-child(1){left:0}.cell:nth-child(2){left:750px}.cell:nth-child(3){left:1500px}
+  img{position:absolute;inset:0;width:750px;height:1000px;display:block;pointer-events:none}
+  .head{transform-origin:375px 460px;will-change:transform}
+  .cell:nth-child(2) .head{transform:rotate(2.5deg)}
+  .cell:nth-child(3) .head{transform:rotate(-2.5deg)}
+</style>
+<div class="cell"><img src="../app/src/assets/rig/milk_normal_body.png"><img class="head" src="../app/src/assets/rig/milk_normal_head.png"></div>
+<div class="cell"><img src="../app/src/assets/rig/milk_normal_body.png"><img class="head" src="../app/src/assets/rig/milk_normal_head.png"></div>
+<div class="cell"><img src="../app/src/assets/rig/milk_normal_body.png"><img class="head" src="../app/src/assets/rig/milk_normal_head.png"></div>

@@ -1,0 +1,16 @@
+Simplify the attached approved v2 chibi mascot into a cleaner, flat, small desktop-pet sprite. Use the reference for identity, pose, proportions and overall silhouette only: the same white cat-girl 奶茶, about 2 heads tall, standing straight facing the viewer, arms slightly out with tiny rounded mitten hands, short legs, feet slightly apart, full body with clean margin. Keep her cheerful round face and small open happy smile. Now REDESIGN THE RENDERING to be much simpler and more graphic, with FAR FEWER details so it stays readable at 180–240 pixels tall.
+
+TARGET STYLE: high-quality kawaii mascot sticker / simple flat chibi illustration. Clean thick warm cocoa-brown outlines, flat solid color fills with at most one simple crisp shadow shape per material, no gradients or painterly texture, no watercolor, no hatching, no shiny hair-highlight patches, no fine detail, no realistic anatomy. Bold, simple, rounded shapes, balanced and cute.
+
+KEEP ONLY THESE BASIC IDENTITY FEATURES:
+1. Creamy milk-white hair drawn as a few big smooth shapes: simple full bangs, short side locks, and TWO SHORT CHUBBY LOW TWIN TAILS. No long back hair, no flowing outer strands, no wispy tips, only a couple of simple interior curves.
+2. Two big rounded white cat ears with ink-black tips and pink inner ears.
+3. Two large bright rose-pink eyes, each with a simple white heart-shaped pupil/highlight and one round highlight; rosy peach blush; small soft happy brows. No heavy dark eyeliner, no thick lashes, no lower lashes, no dark eye makeup, no glassy look.
+4. Simple thin rose-pink round glasses sitting low across her nose.
+5. Two simple flat pink five-petal flower hair ornaments, one on each twin tail.
+6. A simple fluffy white cat tail with a white tip curling out to the viewer's right.
+7. A cozy oversized dark warm-charcoal hooded dress, pullover style, hood resting down behind the neck, softly rounded silhouette. Keep it VERY simple: plain body, one simple front pouch pocket, plain sleeves and ribbed cuffs. No zipper, no drawstrings, no aglets, no lace, no frills, no bows, no embroidery, no milk-tea cup, no badge, no text, no stripes, no extra seams. Simple white opaque tights and simple rounded white shoes with a plain rose-pink sole. No ankle bows, no shoe bows.
+
+LIMIT PALETTE: creamy milk-white, soft rose pink, warm dark cocoa-charcoal, and a warm peach skin tone with blush. Flat shapes, generous clean margin around the character. No props, no weapons, no text, no watermark, no border, no sticker outline, no multiple views.
+
+BACKGROUND: perfectly flat uniform solid chroma green #00FF00 behind the character, crisp clean silhouette, no texture, gradient, floor or shadow. Do not use green on the character.

@@ -1,0 +1,16 @@
+# dependencies and build output
+node_modules/
+dist/
+logs/
+*.log
+
+# packaged downloads / shortcuts
+*.zip
+*.lnk
+
+# local QA screenshots at the app root (preview/ and source art stay tracked)
+/app/*.png
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

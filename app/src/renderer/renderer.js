@@ -1,0 +1,943 @@
+"use strict";
+
+(() => {
+  const root = document.documentElement;
+  const petSlot = document.getElementById("pet-slot");
+  const sprite = document.getElementById("sprite");
+  const spritePrev = document.getElementById("sprite-prev");
+  const gazeLayer = document.getElementById("sprite-gaze");
+  const blinkLayer = document.getElementById("sprite-blink");
+  const rigBody = document.getElementById("rig-body");
+  const rigHead = document.getElementById("rig-head");
+  const rigTail = document.getElementById("rig-tail");
+  const bubble = document.getElementById("bubble");
+  const bubbleText = document.getElementById("bubble-text");
+
+  const IMAGE_DIR = new URL("../assets/frames/", location.href);
+  const RIG_DIR = new URL("../assets/rig/", location.href);
+  // Layered pilot stays enabled while the duplicated-underlayer ghosting is being fixed.
+  const ENABLE_RIG_PILOT = true;
+  const imagePromises = new Map();
+
+  const hitCanvas = document.createElement("canvas");
+  hitCanvas.width = 96;
+  hitCanvas.height = 128;
+  const hitContext = hitCanvas.getContext("2d", { willReadFrequently: true });
+  let hitAlpha = null;
+
+  let catalog = [];
+  let state = null;
+  let displayedFile = null;
+  let renderSeq = 0;
+  let fadeCleanupTimer = null;
+
+  let bubbleTimer = null;
+  let interactive = false;
+  let pointerDown = false;
+  let dragStarted = false;
+  let dragOrigin = { x: 0, y: 0 };
+  let dragLastX = 0;
+  let dragLastTime = 0;
+  let dragVelocity = 0;
+  let touchZone = "body";
+  let idleTalkTimer = null;
+  let napCheckTimer = null;
+  let napWakeTimer = null;
+  let napZzzTimer = null;
+  let napActive = false;
+  let suppressTouchOnce = false;
+  let lastCursorActivity = performance.now();
+  let lastCursorX = 0;
+  const NAP_IDLE_MS = 30000;
+  const NAP_DURATION_MS = 60000;
+  const lastLineByZone = new Map();
+
+  let blinkTimer = null;
+  let blinkHideTimer = null;
+  let blinkAgainTimer = null;
+  let gazeDirection = "center";
+  let idleGaze = null;
+  let idleFidgetTimer = null;
+  let idleFidgetEndTimer = null;
+  let idleFidgetActive = false;
+  let idleFidgetIndex = 0;
+  let idleFidgetAnimation = null;
+  let rigActive = false;
+  let rigHeadAnimation = null;
+  let rigTailAnimation = null;
+  let interactionStreak = { zone: null, count: 0, lastAt: 0 };
+  let interactionCooldownUntil = 0;
+
+  function currentForm() {
+    return catalog.find((item) => item.id === state.character) || catalog[0];
+  }
+
+  function currentEntry() {
+    const form = currentForm();
+    return form ? form.expressions[state.expression] : null;
+  }
+
+  function isSeated(next = state) {
+    if (!next || next.dock !== "bottom" || next.expression !== 0 || next.sitBlocked) return false;
+    const form = catalog.find((item) => item.id === next.character);
+    return Boolean(form && form.seatedFile);
+  }
+
+  function seatAnchorPercent(size) {
+    if (size >= 320) return 83.5;
+    if (size <= 220) return 76.8;
+    return 80;
+  }
+
+  function displayFileFor(next, form, entry) {
+    return isSeated(next) && form.seatedFile ? form.seatedFile : entry.file;
+  }
+
+  function blinkFileFor(next, form) {
+    return isSeated(next) && form.seatedBlinkFile ? form.seatedBlinkFile : form.blinkFile;
+  }
+
+  function updateGaze(next = state) {
+    const form = currentForm();
+    const direction = idleGaze || gazeDirection;
+    if (!form || !next || next.expression !== 0 || direction === "center" || pointerDown) {
+      gazeLayer.classList.remove("visible");
+      return;
+    }
+    const seated = isSeated(next);
+    const file = direction === "left"
+      ? (seated ? form.seatedGazeLeftFile : form.gazeLeftFile)
+      : (seated ? form.seatedGazeRightFile : form.gazeRightFile);
+    if (!file) {
+      gazeLayer.classList.remove("visible");
+      return;
+    }
+    const url = imageUrl(file);
+    if (gazeLayer.getAttribute("src") !== url) gazeLayer.src = url;
+    gazeLayer.classList.add("visible");
+  }
+
+  function imageUrl(file) {
+    return new URL(file, IMAGE_DIR).href;
+  }
+
+  function loadImage(url) {
+    if (!imagePromises.has(url)) {
+      imagePromises.set(
+        url,
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = url;
+        })
+      );
+    }
+    return imagePromises.get(url);
+  }
+
+  function randomBetween(min, max) {
+    return Math.round(min + Math.random() * (max - min));
+  }
+
+  function drawHitMask(image) {
+    if (!image || !image.naturalWidth) {
+      hitAlpha = null;
+      return;
+    }
+    hitContext.clearRect(0, 0, hitCanvas.width, hitCanvas.height);
+    hitContext.drawImage(image, 0, 0, hitCanvas.width, hitCanvas.height);
+    hitAlpha = hitContext.getImageData(0, 0, hitCanvas.width, hitCanvas.height).data;
+  }
+
+  function isOverPet(clientX, clientY) {
+    if (!hitAlpha) return false;
+    const rect = petSlot.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const nx = (clientX - rect.left) / rect.width;
+    const ny = (clientY - rect.top) / rect.height;
+    if (nx < 0 || nx >= 1 || ny < 0 || ny >= 1) return false;
+    const px = Math.floor(nx * hitCanvas.width);
+    const py = Math.floor(ny * hitCanvas.height);
+    let max = 0;
+    for (let oy = -1; oy <= 1; oy += 1) {
+      const y = py + oy;
+      if (y < 0 || y >= hitCanvas.height) continue;
+      for (let ox = -1; ox <= 1; ox += 1) {
+        const x = px + ox;
+        if (x < 0 || x >= hitCanvas.width) continue;
+        const a = hitAlpha[(y * hitCanvas.width + x) * 4 + 3];
+        if (a > max) max = a;
+      }
+    }
+    return max > 24;
+  }
+
+  function setInteractive(next) {
+    const value = Boolean(next);
+    if (value === interactive) return;
+    interactive = value;
+    document.body.classList.toggle("hot", value);
+    window.petAPI.setInteractive(value);
+  }
+
+  function positionBubble() {
+    // The visible sprite may sit at the screen edge while transparent window
+    // margins overhang off-screen. Keep the whole bubble inside the on-screen
+    // slice of this window, and move only its tail so it still points at the pet.
+    const screenLeft = Number.isFinite(window.screenX) ? window.screenX : 0;
+    const visibleLeft = Math.max(0, -screenLeft);
+    const visibleRight = Math.min(window.innerWidth, screen.availWidth - screenLeft);
+    const visibleWidth = Math.max(80, visibleRight - visibleLeft);
+    const maxBubbleWidth = Math.max(72, Math.min(330, visibleWidth - 16));
+    bubble.style.maxWidth = `${maxBubbleWidth}px`;
+    bubble.style.left = "50%";
+    bubble.style.removeProperty("--bubble-arrow-left");
+    const width = Math.min(bubble.offsetWidth, maxBubbleWidth);
+    const half = width / 2;
+    const slotRect = petSlot.getBoundingClientRect();
+    const petCenter = slotRect.left + slotRect.width / 2;
+    const minCenter = visibleLeft + 8 + half;
+    const maxCenter = visibleRight - 8 - half;
+    const center = Math.min(Math.max(petCenter, minCenter), Math.max(minCenter, maxCenter));
+    bubble.style.left = `${center}px`;
+    const arrowLeft = Math.min(Math.max(petCenter - (center - half), 18), Math.max(18, width - 18));
+    bubble.style.setProperty("--bubble-arrow-left", `${arrowLeft.toFixed(1)}px`);
+  }
+
+  function showBubble(text, duration = 2600) {
+    if (!text) return;
+    clearTimeout(bubbleTimer);
+    bubbleText.textContent = text;
+    bubble.classList.add("visible");
+    bubble.setAttribute("aria-hidden", "false");
+    positionBubble();
+    bubbleTimer = setTimeout(hideBubble, duration);
+  }
+
+  function hideBubble() {
+    clearTimeout(bubbleTimer);
+    bubbleTimer = null;
+    bubble.classList.remove("visible");
+    bubble.setAttribute("aria-hidden", "true");
+  }
+
+  function pop() {
+    if (typeof sprite.animate !== "function") return;
+    sprite.animate(
+      [
+        { transform: "translateY(0) scale(1) rotate(0deg)" },
+        { transform: "translateY(-4px) scale(1.026) rotate(-1.2deg)", offset: 0.38 },
+        { transform: "translateY(0) scale(1) rotate(0deg)" },
+      ],
+      { duration: 280, easing: "cubic-bezier(0.22, 1.2, 0.36, 1)" }
+    );
+  }
+
+  function petZoneAt(clientX, clientY) {
+    if (!isOverPet(clientX, clientY)) return null;
+    const rect = petSlot.getBoundingClientRect();
+    const nx = (clientX - rect.left) / rect.width;
+    const ny = (clientY - rect.top) / rect.height;
+    if (ny < 0.46) return "head";
+    const form = currentForm();
+    // 奶茶 has a visible tail curling out on the viewer's right; naic's is hidden by the robe.
+    if (form && (form.id === "milk" || form.id === "disguise") && nx > 0.72 && ny > 0.5) return "tail";
+    return "body";
+  }
+
+  function pickLine(form, zone) {
+    const lines = form && form.lines ? form.lines[zone] : null;
+    if (!lines || !lines.length) return "";
+    let index = Math.floor(Math.random() * lines.length);
+    const key = `${form.id}:${zone}`;
+    if (lines.length > 1 && index === lastLineByZone.get(key)) index = (index + 1) % lines.length;
+    lastLineByZone.set(key, index);
+    return lines[index];
+  }
+
+  function wiggle(strength = 1) {
+    if (typeof sprite.animate !== "function") return;
+    sprite.animate(
+      [
+        { transform: "rotate(0deg) translateY(0)" },
+        { transform: `rotate(${(-2.6 * strength).toFixed(2)}deg) translateY(-2px)` },
+        { transform: `rotate(${(2.2 * strength).toFixed(2)}deg) translateY(0)` },
+        { transform: `rotate(${(-1.2 * strength).toFixed(2)}deg)` },
+        { transform: "rotate(0deg)" },
+      ],
+      { duration: 480, easing: "ease-in-out" }
+    );
+  }
+
+  function patPress() {
+    if (typeof sprite.animate !== "function") return;
+    sprite.animate(
+      [
+        { transform: "translateY(0) scale(1, 1)" },
+        { transform: "translateY(2px) scale(1.018, 0.982)" },
+        { transform: "translateY(-1px) scale(1, 1)" },
+        { transform: "translateY(0) scale(1, 1)" },
+      ],
+      { duration: 380, easing: "ease-out" }
+    );
+  }
+
+  function landingSquash() {
+    if (typeof sprite.animate !== "function") return;
+    sprite.animate(
+      [
+        { transform: "translateY(-3px) scale(1.008, 0.994)" },
+        { transform: "translateY(2px) scale(1.024, 0.974)", offset: 0.45 },
+        { transform: "translateY(-1px) scale(0.996, 1.004)", offset: 0.75 },
+        { transform: "translateY(0) scale(1, 1)" },
+      ],
+      { duration: 420, easing: "cubic-bezier(0.2, 0.7, 0.25, 1)" }
+    );
+  }
+
+  function happySquirm() {
+    if (typeof sprite.animate !== "function") return;
+    sprite.animate(
+      [
+        { transform: "rotate(0deg) translateY(0) scale(1)" },
+        { transform: "rotate(-2deg) translateY(-2px) scale(1.018)", offset: 0.25 },
+        { transform: "rotate(2deg) translateY(0) scale(1.012)", offset: 0.55 },
+        { transform: "rotate(-1deg) translateY(-1px) scale(1.006)", offset: 0.8 },
+        { transform: "rotate(0deg) translateY(0) scale(1)" },
+      ],
+      { duration: 680, easing: "ease-in-out" }
+    );
+  }
+
+  function nextInteractionLevel(zone) {
+    const now = performance.now();
+    if (now < interactionCooldownUntil) return 1;
+    if (interactionStreak.zone === zone && now - interactionStreak.lastAt <= 3600) {
+      interactionStreak.count += 1;
+    } else {
+      interactionStreak.zone = zone;
+      interactionStreak.count = 1;
+    }
+    interactionStreak.lastAt = now;
+    if (interactionStreak.count >= 3) {
+      interactionStreak = { zone: null, count: 0, lastAt: 0 };
+      interactionCooldownUntil = now + 1800;
+      return 3;
+    }
+    return interactionStreak.count;
+  }
+
+  function holdClosedEyes(duration) {
+    if (!canBlink()) return;
+    const form = currentForm();
+    if (!form) return;
+    const file = blinkFileFor(state, form);
+    if (!file) return;
+    const url = imageUrl(file);
+    if (blinkLayer.getAttribute("src") !== url) blinkLayer.src = url;
+    clearTimeout(blinkHideTimer);
+    blinkLayer.classList.add("visible");
+    blinkHideTimer = setTimeout(() => {
+      blinkLayer.classList.remove("visible");
+      if (state && state.expression === 0) scheduleBlink(randomBetween(1700, 3400));
+    }, duration);
+  }
+
+  function touchResponse(zone) {
+    const form = currentForm();
+    if (!form) return;
+    const level = nextInteractionLevel(zone);
+    const text = pickLine(form, level === 1 ? zone : `${zone}${level}`) || pickLine(form, zone);
+    const soft = state.character === "milk" || state.character === "disguise";
+    stopBlinkTimers();
+    hideBubble();
+    if (text) showBubble(text, level === 3 ? 3600 : 2800);
+    if (zone === "head") {
+      if (level === 1) {
+        patPress();
+        holdClosedEyes(950);
+      } else if (soft) {
+        happySquirm();
+        holdClosedEyes(level === 2 ? 1500 : 2200);
+      } else if (level === 2) {
+        patPress();
+        holdClosedEyes(1250);
+      } else {
+        wiggle(0.95);
+        scheduleBlink(randomBetween(1100, 2400));
+      }
+    } else if (zone === "tail") {
+      wiggle(level === 1 ? 1.3 : level === 2 ? 1.65 : 2.0);
+      scheduleBlink(randomBetween(1400, 3000));
+    } else {
+      wiggle(level === 1 ? 0.75 : level === 2 ? 1.05 : 1.45);
+      scheduleBlink(randomBetween(1400, 3000));
+    }
+  }
+
+  function scheduleIdleTalk(delay) {
+    clearTimeout(idleTalkTimer);
+    idleTalkTimer = setTimeout(() => {
+      idleTalkTimer = null;
+      if (state && state.expression === 0 && !pointerDown && !document.hidden && !napActive && !bubble.classList.contains("visible")) {
+        const line = pickLine(currentForm(), "idle");
+        if (line) showBubble(line, 4200);
+      }
+      scheduleIdleTalk(randomBetween(26000, 50000));
+    }, delay);
+  }
+
+  function startNap() {
+    if (napActive || !state || state.expression !== 0 || pointerDown || document.hidden) return;
+    const form = currentForm();
+    if (!form) return;
+    const duration = NAP_DURATION_MS;
+    clearTimeout(idleFidgetTimer);
+    idleFidgetTimer = null;
+    finishIdleFidget();
+    napActive = true;
+    stopBlinkTimers();
+    document.body.classList.add("dozing", "napping");
+    const line = pickLine(form, "sleepy");
+    if (line) showBubble(line, 2600);
+    // Close the eyes for the whole short rest, then sleepily wake up on our own.
+    holdClosedEyes(duration);
+    napWakeTimer = setTimeout(() => {
+      napWakeTimer = null;
+      wakeFromNap("natural");
+    }, duration);
+    napZzzTimer = setTimeout(() => {
+      napZzzTimer = null;
+      if (napActive) showBubble(state && state.character === "naic" ? "……z z Z……" : "z z Z……", Math.max(900, duration - 2300));
+    }, 2600);
+  }
+
+  function wakeFromNap(reason = "natural") {
+    if (!napActive) return false;
+    napActive = false;
+    clearTimeout(napWakeTimer);
+    clearTimeout(napZzzTimer);
+    napWakeTimer = null;
+    napZzzTimer = null;
+    document.body.classList.remove("dozing", "napping");
+    stopBlinkTimers();
+    lastCursorActivity = performance.now();
+    if (reason !== "state") {
+      const form = currentForm();
+      const line = pickLine(form, reason === "natural" ? "wakeNatural" : "wakeManual");
+      if (line) showBubble(line, 2600);
+    }
+    if (state && state.expression === 0 && !pointerDown && !document.hidden) scheduleBlink(randomBetween(1200, 2400));
+    scheduleNapCheck(randomBetween(7000, 11000));
+    scheduleIdleFidget(randomBetween(7000, 12000));
+    return true;
+  }
+
+  function scheduleNapCheck(delay = randomBetween(3500, 6000)) {
+    clearTimeout(napCheckTimer);
+    napCheckTimer = setTimeout(() => {
+      napCheckTimer = null;
+      const quietFor = performance.now() - lastCursorActivity;
+      const eligible = Boolean(
+        !napActive && state && state.expression === 0 && !pointerDown && !document.hidden &&
+        quietFor >= NAP_IDLE_MS
+      );
+      if (eligible) {
+        startNap();
+        return;
+      }
+      const remaining = NAP_IDLE_MS - quietFor;
+      scheduleNapCheck(remaining > 0 ? Math.max(1200, Math.min(7000, remaining + randomBetween(300, 1300))) : randomBetween(4000, 6500));
+    }, delay);
+  }
+
+  // ---------- small awake idle gestures (before the long nap) ----------------
+
+  function isRigPilot() {
+    return Boolean(ENABLE_RIG_PILOT && state && state.character === "milk" && state.expression === 0 && !isSeated(state));
+  }
+
+  async function startRigHeadNod() {
+    if (!isRigPilot() || pointerDown || napActive) {
+      finishIdleFidget();
+      return;
+    }
+    stopBlinkTimers();
+    gazeLayer.classList.remove("visible");
+    const bodyUrl = new URL("milk_normal_body.png", RIG_DIR).href;
+    const headUrl = new URL("milk_normal_head.png", RIG_DIR).href;
+    const tailUrl = new URL("milk_normal_tail.png", RIG_DIR).href;
+    const [bodyImage, headImage, tailImage] = await Promise.all([loadImage(bodyUrl), loadImage(headUrl), loadImage(tailUrl)]);
+    if (!bodyImage || !headImage || !tailImage || !idleFidgetActive || pointerDown || napActive || !isRigPilot()) {
+      finishIdleFidget();
+      return;
+    }
+    rigBody.src = bodyUrl;
+    rigHead.src = headUrl;
+    rigTail.src = tailUrl;
+    rigActive = true;
+    document.body.classList.add("rig-active");
+    // Browser-native transform on the split head layer, pivot 50% / 46% (=375,460).
+    rigHeadAnimation = rigHead.animate(
+      [
+        { transform: "rotate(0deg)" },
+        { transform: "rotate(1.2deg)", offset: 0.42 },
+        { transform: "rotate(-0.65deg)", offset: 0.74 },
+        { transform: "rotate(0deg)" },
+      ],
+      { duration: 1250, easing: "ease-in-out" }
+    );
+    // Tail is a separate layer behind the body, pivoting at (580,790).
+    rigTailAnimation = rigTail.animate(
+      [
+        { transform: "rotate(0deg)" },
+        { transform: "rotate(-2.2deg)", offset: 0.36 },
+        { transform: "rotate(1.6deg)", offset: 0.68 },
+        { transform: "rotate(-0.5deg)", offset: 0.86 },
+        { transform: "rotate(0deg)" },
+      ],
+      { duration: 1250, easing: "ease-in-out" }
+    );
+    idleFidgetEndTimer = setTimeout(finishIdleFidget, 1250);
+  }
+
+  function finishIdleFidget() {
+    clearTimeout(idleFidgetEndTimer);
+    idleFidgetEndTimer = null;
+    idleFidgetActive = false;
+    idleGaze = null;
+    const hadRig = rigActive;
+    if (idleFidgetAnimation) {
+      try { idleFidgetAnimation.cancel(); } catch { /* already finished */ }
+      idleFidgetAnimation = null;
+    }
+    if (rigHeadAnimation) {
+      try { rigHeadAnimation.cancel(); } catch { /* already finished */ }
+      rigHeadAnimation = null;
+    }
+    if (rigTailAnimation) {
+      try { rigTailAnimation.cancel(); } catch { /* already finished */ }
+      rigTailAnimation = null;
+    }
+    if (rigActive || rigHead.getAttribute("src")) {
+      rigActive = false;
+      document.body.classList.remove("rig-active");
+      rigHead.removeAttribute("src");
+      rigBody.removeAttribute("src");
+      rigTail.removeAttribute("src");
+    }
+    delete document.body.dataset.idleAction;
+    root.style.setProperty("--idle-tilt", "0deg");
+    root.style.setProperty("--idle-y", "0px");
+    updateGaze(state);
+    if (hadRig && state && state.expression === 0 && !pointerDown && !document.hidden) {
+      scheduleBlink(randomBetween(900, 1800));
+    }
+  }
+
+  function runIdleFidget() {
+    if (idleFidgetActive || napActive || pointerDown || !state || state.expression !== 0 || document.hidden) return;
+    const actions = ["glance-left", "tilt", "glance-right", "stretch"];
+    const action = actions[idleFidgetIndex % actions.length];
+    idleFidgetIndex += 1;
+    idleFidgetActive = true;
+    document.body.dataset.idleAction = action;
+    if (action === "tilt" && isRigPilot()) {
+      void startRigHeadNod();
+      return;
+    }
+    if (action === "glance-left" || action === "glance-right") {
+      const left = action === "glance-left";
+      idleGaze = left ? "left" : "right";
+      root.style.setProperty("--idle-tilt", `${left ? -2.4 : 2.4}deg`);
+      root.style.setProperty("--idle-y", "-1px");
+      updateGaze(state);
+      idleFidgetEndTimer = setTimeout(finishIdleFidget, 1450);
+    } else if (action === "tilt") {
+      const soft = state.character === "milk" ? 2.8 : 2.2;
+      root.style.setProperty("--idle-tilt", `${soft}deg`);
+      root.style.setProperty("--idle-y", "1px");
+      idleFidgetEndTimer = setTimeout(finishIdleFidget, 1250);
+    } else {
+      if (typeof sprite.animate === "function") {
+        idleFidgetAnimation = sprite.animate(
+          [
+            { transform: "scale(1, 1) translateY(0)" },
+            { transform: "scale(0.986, 1.028) translateY(-2px)", offset: 0.42 },
+            { transform: "scale(1.012, 0.992) translateY(1px)", offset: 0.74 },
+            { transform: "scale(1, 1) translateY(0)" },
+          ],
+          { duration: 980, easing: "ease-in-out" }
+        );
+      }
+      idleFidgetEndTimer = setTimeout(finishIdleFidget, 1000);
+    }
+  }
+
+  function scheduleIdleFidget(delay = randomBetween(8000, 14000)) {
+    clearTimeout(idleFidgetTimer);
+    idleFidgetTimer = setTimeout(() => {
+      idleFidgetTimer = null;
+      const quietFor = performance.now() - lastCursorActivity;
+      const eligible = Boolean(
+        state && state.expression === 0 && !pointerDown && !document.hidden &&
+        !napActive && !dragStarted && !idleFidgetActive && quietFor >= 6500
+      );
+      if (eligible) runIdleFidget();
+      scheduleIdleFidget(eligible ? randomBetween(8000, 13000) : randomBetween(3000, 6000));
+    }, delay);
+  }
+
+  // ---------- blinking -----------------------------------------------------
+
+  function canBlink() {
+    return Boolean(state && state.expression === 0 && !pointerDown && !document.hidden);
+  }
+
+  function stopBlinkTimers() {
+    clearTimeout(blinkTimer);
+    clearTimeout(blinkHideTimer);
+    clearTimeout(blinkAgainTimer);
+    blinkTimer = null;
+    blinkHideTimer = null;
+    blinkAgainTimer = null;
+    blinkLayer.classList.remove("visible");
+  }
+
+  function doBlink() {
+    if (!canBlink()) return;
+    const form = currentForm();
+    if (!form) return;
+    const file = blinkFileFor(state, form);
+    if (!file) return;
+    const url = imageUrl(file);
+    if (blinkLayer.getAttribute("src") !== url) blinkLayer.src = url;
+    blinkLayer.classList.add("visible");
+    clearTimeout(blinkHideTimer);
+    blinkHideTimer = setTimeout(() => {
+      blinkLayer.classList.remove("visible");
+    }, 92);
+  }
+
+  function scheduleBlink(delay) {
+    clearTimeout(blinkTimer);
+    blinkTimer = setTimeout(() => {
+      blinkTimer = null;
+      if (canBlink()) {
+        doBlink();
+        // One out of five blinks is a quick double blink.
+        if (Math.random() < 0.2) {
+          blinkAgainTimer = setTimeout(() => {
+            if (canBlink()) doBlink();
+          }, 235);
+        }
+      }
+      if (state && state.expression === 0) scheduleBlink(randomBetween(2400, 5600));
+    }, delay);
+  }
+
+  // ---------- frame switching ---------------------------------------------
+
+  function clearFade() {
+    clearTimeout(fadeCleanupTimer);
+    fadeCleanupTimer = null;
+    spritePrev.style.transition = "none";
+    spritePrev.style.opacity = "0";
+    spritePrev.removeAttribute("src");
+    sprite.style.transition = "";
+    sprite.style.opacity = "1";
+  }
+
+  function crossfadeTo(newUrl) {
+    const oldUrl = sprite.getAttribute("src");
+    if (!oldUrl || oldUrl === newUrl) {
+      clearFade();
+      sprite.src = newUrl;
+      return;
+    }
+
+    clearTimeout(fadeCleanupTimer);
+    spritePrev.src = oldUrl;
+    spritePrev.style.transition = "none";
+    spritePrev.style.opacity = "1";
+    sprite.style.transition = "none";
+    sprite.src = newUrl;
+    sprite.style.opacity = "0";
+    // Commit the start state before starting the fade.
+    void sprite.offsetWidth;
+    spritePrev.style.transition = "opacity 130ms ease";
+    sprite.style.transition = "opacity 150ms ease";
+    spritePrev.style.opacity = "0";
+    sprite.style.opacity = "1";
+    fadeCleanupTimer = setTimeout(() => {
+      spritePrev.removeAttribute("src");
+      spritePrev.style.opacity = "0";
+      sprite.style.transition = "";
+      sprite.style.opacity = "1";
+    }, 190);
+  }
+
+  async function applyState(next) {
+    const previousKey = state ? `${state.character}:${state.expression}` : null;
+    const previousDisplayedFile = displayedFile;
+    state = next;
+    if (napActive) wakeFromNap("state");
+    finishIdleFidget();
+    interactionStreak = { zone: null, count: 0, lastAt: 0 };
+    interactionCooldownUntil = 0;
+    const nextKey = `${state.character}:${state.expression}`;
+    const expressionChanged = previousKey !== null && previousKey !== nextKey;
+    const seated = isSeated(state);
+
+    root.style.setProperty("--pet-size", `${state.size}px`);
+    root.style.setProperty("--seat-anchor", `${seatAnchorPercent(state.size)}%`);
+    document.body.classList.toggle("form-naic", state.character === "naic");
+    document.body.classList.toggle("form-disguise", state.character === "disguise");
+    document.body.classList.toggle("seated", seated);
+    document.body.classList.remove("dozing");
+
+    const entry = currentEntry();
+    if (!entry) return;
+    const form = currentForm();
+    const displayFile = displayFileFor(state, form, entry);
+    const poseChanged = previousDisplayedFile !== null && previousDisplayedFile !== displayFile;
+    const changed = expressionChanged || poseChanged;
+    const url = imageUrl(displayFile);
+    const seq = ++renderSeq;
+    const image = await loadImage(url);
+    if (seq !== renderSeq || !state) return;
+
+    if (changed) {
+      stopBlinkTimers();
+      // Picked straight up from the seat (main sends dock:free while the pointer is
+      // still down): swap to the standing drawing in one frame. Do not blend the two
+      // poses or hide the drag line here, otherwise the lift visibly flashes.
+      const instantLift = poseChanged && !expressionChanged && document.body.classList.contains("dragging");
+      if (!instantLift) hideBubble();
+      if (instantLift) {
+        clearFade();
+        sprite.src = url;
+      } else {
+        crossfadeTo(url);
+      }
+      displayedFile = displayFile;
+      sprite.alt = `${form.name} · ${entry.label}`;
+      drawHitMask(image);
+      const blinkFile = blinkFileFor(state, form);
+      if (blinkFile) blinkLayer.src = imageUrl(blinkFile);
+      if (expressionChanged) {
+        pop();
+        showBubble(entry.bubble, 2800);
+      }
+      if (state.expression === 0 && !pointerDown) scheduleBlink(randomBetween(900, 1900));
+    } else if (!sprite.getAttribute("src")) {
+      clearFade();
+      sprite.src = url;
+      displayedFile = displayFile;
+      sprite.alt = `${form.name} · ${entry.label}`;
+      drawHitMask(image);
+      const blinkFile = blinkFileFor(state, form);
+      if (blinkFile) blinkLayer.src = imageUrl(blinkFile);
+    } else if (!hitAlpha && image) {
+      drawHitMask(image);
+    }
+    updateGaze(state);
+  }
+
+  // ---------- pointer interaction -----------------------------------------
+
+  function resetTilt() {
+    root.style.setProperty("--tilt", "0deg");
+    root.style.setProperty("--shift-x", "0px");
+  }
+
+  function bindPointerEvents() {
+    document.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      if (!isOverPet(event.clientX, event.clientY)) return;
+      event.preventDefault();
+      pointerDown = true;
+      dragStarted = false;
+      dragOrigin = { x: event.screenX, y: event.screenY };
+      dragVelocity = 0;
+      touchZone = petZoneAt(event.clientX, event.clientY) || "body";
+      if (idleFidgetActive) finishIdleFidget();
+      resetTilt();
+      if (napActive) {
+        suppressTouchOnce = true;
+        wakeFromNap("manual");
+      } else {
+        stopBlinkTimers();
+      }
+      document.body.classList.remove("dozing");
+      lastCursorActivity = performance.now();
+      try {
+        petSlot.setPointerCapture(event.pointerId);
+      } catch {
+        /* pointer capture is a convenience; drag still works without it */
+      }
+      window.petAPI.dragStart();
+    });
+
+    document.addEventListener("pointermove", (event) => {
+      if (pointerDown) {
+        if (!dragStarted) {
+          const distance = Math.hypot(event.screenX - dragOrigin.x, event.screenY - dragOrigin.y);
+          if (distance > 3) {
+            dragStarted = true;
+            document.body.classList.add("dragging");
+            hideBubble();
+            gazeLayer.classList.remove("visible");
+            dragLastX = event.screenX;
+            dragLastTime = performance.now();
+            const form = currentForm();
+            if (form) {
+              const line = pickLine(form, "drag");
+              if (line) showBubble(line, 1800);
+            }
+          }
+        }
+        if (dragStarted) {
+          const now = performance.now();
+          const dt = Math.max(8, now - dragLastTime);
+          const vx = ((event.screenX - dragLastX) / dt) * 1000;
+          dragVelocity = dragVelocity * 0.55 + vx * 0.45;
+          const tilt = Math.max(-9, Math.min(9, -dragVelocity / 95));
+          root.style.setProperty("--tilt", `${tilt.toFixed(2)}deg`);
+          root.style.setProperty("--shift-x", `${Math.max(-6, Math.min(6, -tilt * 0.7)).toFixed(2)}px`);
+          dragLastX = event.screenX;
+          dragLastTime = now;
+          window.petAPI.dragMove();
+          if (bubble.classList.contains("visible")) positionBubble();
+          return;
+        }
+        return;
+      }
+      setInteractive(isOverPet(event.clientX, event.clientY));
+    });
+
+    document.addEventListener("pointerup", async (event) => {
+      if (event.button !== 0 || !pointerDown) return;
+      pointerDown = false;
+      const wasDragging = dragStarted;
+      dragStarted = false;
+      document.body.classList.remove("dragging");
+      try {
+        petSlot.releasePointerCapture(event.pointerId);
+      } catch {
+        /* already released */
+      }
+      let result = { moved: false };
+      try {
+        result = await window.petAPI.dragEnd();
+      } catch {
+        /* keep the pet usable even if the end-drag IPC fails */
+      }
+      const suppressTouch = suppressTouchOnce;
+      suppressTouchOnce = false;
+      if (!result.moved && !wasDragging && !suppressTouch) {
+        // Left click is a friendly poke, not an expression switch. Switching lives on hotkeys/menu.
+        touchResponse(touchZone);
+      } else if (result.moved || wasDragging) {
+        resetTilt();
+        landingSquash();
+      }
+      setInteractive(isOverPet(event.clientX, event.clientY));
+      if (state && state.expression === 0) scheduleBlink(randomBetween(1200, 2800));
+      updateGaze(state);
+    });
+
+    document.addEventListener("pointercancel", async () => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      dragStarted = false;
+      suppressTouchOnce = false;
+      document.body.classList.remove("dragging");
+      resetTilt();
+      try {
+        await window.petAPI.dragEnd();
+      } catch {
+        /* ignore */
+      }
+      if (state && state.expression === 0) scheduleBlink(randomBetween(1200, 2800));
+      updateGaze(state);
+    });
+
+    document.documentElement.addEventListener("mouseleave", () => {
+      if (!pointerDown) setInteractive(false);
+    });
+
+    window.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (isOverPet(event.clientX, event.clientY)) window.petAPI.showMenu();
+    });
+
+    window.petAPI.onCursor(({ dx }) => {
+      if (pointerDown) return;
+      const x = Math.max(-1, Math.min(1, Number(dx) || 0));
+      root.style.setProperty("--tilt", `${(x * 2.4).toFixed(2)}deg`);
+      root.style.setProperty("--shift-x", `${(x * 3.8).toFixed(2)}px`);
+      const cursorMoved = Math.abs(x - lastCursorX) > 0.005;
+      lastCursorX = x;
+      if (cursorMoved) {
+        lastCursorActivity = performance.now();
+        if (napActive) {
+          wakeFromNap("manual");
+          return;
+        }
+        if (idleFidgetActive) finishIdleFidget();
+      }
+      let nextGaze = gazeDirection;
+      if (x < -0.18) nextGaze = "left";
+      else if (x > 0.18) nextGaze = "right";
+      else if (Math.abs(x) < 0.1) nextGaze = "center";
+      if (nextGaze !== gazeDirection) {
+        gazeDirection = nextGaze;
+        updateGaze(state);
+      }
+    });
+  }
+
+  async function init() {
+    const bootstrap = await window.petAPI.getBootstrap();
+    catalog = bootstrap.catalog;
+
+    // Warm the image cache so expression switches and blinks are immediate.
+    for (const form of catalog) {
+      for (const expression of form.expressions) loadImage(imageUrl(expression.file));
+      if (form.blinkFile) loadImage(imageUrl(form.blinkFile));
+      if (form.seatedFile) loadImage(imageUrl(form.seatedFile));
+      if (form.seatedBlinkFile) loadImage(imageUrl(form.seatedBlinkFile));
+      for (const field of ["gazeLeftFile", "gazeRightFile", "seatedGazeLeftFile", "seatedGazeRightFile"]) {
+        if (form[field]) loadImage(imageUrl(form[field]));
+      }
+    }
+    loadImage(new URL("milk_normal_body.png", RIG_DIR).href);
+    loadImage(new URL("milk_normal_head.png", RIG_DIR).href);
+    loadImage(new URL("milk_normal_tail.png", RIG_DIR).href);
+
+    bindPointerEvents();
+    window.petAPI.onState((next) => {
+      applyState(next);
+    });
+
+    await applyState(bootstrap.state);
+    scheduleBlink(randomBetween(1500, 3200));
+    scheduleIdleTalk(randomBetween(14000, 24000));
+    scheduleNapCheck(randomBetween(3500, 6000));
+    scheduleIdleFidget(randomBetween(8000, 14000));
+    setTimeout(() => {
+      if (state.character === "milk" && state.expression === 0) {
+        showBubble("按 Ctrl+Alt+M 切换形态，Ctrl+Alt+E 换表情。", 5200);
+      }
+    }, 500);
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    init().catch((error) => {
+      document.title = `奶茶桌宠 - 启动失败：${error && error.message ? error.message : error}`;
+      console.error(error);
+    });
+  });
+})();

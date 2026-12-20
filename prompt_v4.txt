@@ -1,0 +1,16 @@
+Redraw the attached simplified chibi mascot (Image 1) keeping its face, hair, proportions and clean simplified sticker style, but CHANGE HER ENTIRE OUTFIT to the Victorian maid uniform in Image 2, with WHITE GLOVES. Image 2 is ONLY the outfit reference; ignore its painting style and its three-view layout. Image 1 is the style and character base: flat cute mascot, about 2 heads tall, big round head, small rounded body, thick warm cocoa-brown outline, flat color fills, minimal detail.
+
+SAME CHARACTER AS IMAGE 1: creamy milk-white hair in a few big smooth shapes with full bangs and short chubby low twin tails; large white cat ears with ink-black tips and pink inner ears; large bright rose-pink eyes each with a simple white heart-shaped pupil/highlight, warm rosy blush, happy small open smile, tiny soft brows, thin rose-pink round glasses low on the nose; one simple flat pink five-petal flower on each twin tail; fluffy white cat tail curling out to the viewer's right. Full body, standing straight, facing viewer. Arms relaxed slightly out from the body, tiny rounded hands visible at both sides, feet slightly apart.
+
+NEW OUTFIT — a simplified cute chibi version of the Victorian maid dress in Image 2:
+- Deep warm charcoal-brown high-neck long-sleeved Victorian maid dress with lightly puffed shoulders, fitted sleeves and a long gently gathered skirt reaching the lower calf. A simple white scalloped lace trim peeks out at the bottom hem. Use a few clean rounded shapes and only 1-2 simple fold lines — no realistic draping.
+- A crisp white ruffled apron: square bib over the chest, white waist sash, and a softly flaring white apron skirt reaching below the knee with ONE simple ruffled edge. Simplify the ruffles into a few big rounded scallops; do not draw intricate lace holes or tiny frills.
+- A small white ruffled maid headdress / lace headband resting on the crown between her cat ears.
+- A small deep wine-red ribbon bow at the high collar.
+- MOST IMPORTANT: both hands wear clean WHITE GLOVES that fully cover the hands and fingers — her hands must look white, not skin-colored. Simple mitten-like gloves with a soft rounded thumb shape; small white ruffled cuff at each wrist. White gloves are required; no bare hands.
+- Plain white opaque stockings and simple dark brown-black lace-up ankle boots. Simplify the boots to clean rounded shapes with a few pink criss-cross laces and a tiny pink bow. No extra accessories.
+Replace everything from Image 1's hoodie: NO hood, NO hoodie, NO kangaroo pocket, NO drawstrings, NO sweatband cuffs, NO sneakers.
+
+STYLE: the same clean, bold, simplified kawaii mascot sticker style as Image 1: thick warm cocoa-brown outlines, flat solid colors, at most one simple crisp shadow shape, no gradients, no painterly texture, no watercolor, no pencil hatching, no shiny hair highlights, no fine detail. Very readable at 180–240 pixels tall. Palette limited to creamy milk-white, rose pink, warm charcoal-brown, a small deep wine-red accent, and warm peach skin.
+
+BACKGROUND: perfectly flat uniform solid chroma green #00FF00 everywhere behind her. Crisp clean silhouette, no texture, gradient or floor shadow; no green on the character. No props, no weapon, no text, no watermark, no border, no frame, no multiple views, no sticker sheet. Exactly one full-body character.
