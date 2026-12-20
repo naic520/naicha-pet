@@ -167,6 +167,15 @@ body.rig-active .sprite-layer:not(.rig-layer) {
   opacity: 0 !important;
 }
 
+/* Rig swaps must be hard cuts: the regular layers have a 160ms opacity
+   transition for state changes. Allowing that fade while rig layers animate
+   keeps the old whole-frame image on screen next to the moving parts, which
+   looks like ghost copies. This class is kept through both directions of the
+   swap and removed only after the swap has painted. */
+body.rig-transition-off .sprite-layer {
+  transition: none !important;
+}
+
 @keyframes breathe {
   0%,
   100% {

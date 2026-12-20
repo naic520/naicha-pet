@@ -46,7 +46,9 @@
 
 原始生成图在 `表情差分/raw/`、`异教徒naic/raw/`，提示词同目录；`key_green.py` 负责绿幕抠透明，`make_expression_sheets.py` 负责复制并对齐成品、生成预览。
 
-## 当前状态（v0.14.6）
+## 当前状态（v0.14.7）
+
+- **v0.14.7 真正的重影来源：opacity 过渡不是硬切**：`.sprite-layer` 原本有 `transition: opacity 160ms ease`。rig-active 一加上，旧整帧并没有立刻消失，而是在 160ms 内淡出；同时 rig 的头、尾已经开始旋转（rig 图层自身也在 160ms 内淡入）。这段时间旧整帧静止叠加在正在动的头上，像多张图片。之前只采样动画 225ms 以后，恰好错过这个窗口。修复：新增 `body.rig-transition-off .sprite-layer{transition:none!important}`，startRigHeadNod() 在加 rig-active 前加 transition-off，双 rAF 后移除；finishIdleFidget() 同样先加 transition-off，切回整帧后双 rAF 再移除。真实程序在 rig 动画 time=0 采到：classes=`rig-transition-off rig-active`，sprite 等旧层 opacity 全为 0、rig 三层全为1、transitionProperty 全为 none。此前 v0.14.5/v0.14.6 的蒙版裁剪仍保留（尾/头严格不相交），但重影根因是 opacity 过渡。
 
 - **v0.14.6 头部静态碎边修复**：v0.14.5 虽然移除了重复头部带，但 y469–480 的下巴/发梢原像素仍静态留在 body 中，轻角度时几乎看不到，峰值会成淡的第二层轮廓。现在 head 剪切线从 y468 下移到 y480，body 从 y481 开始，两层严格不相交。真实窗口 533ms（头 +1.07°、尾 −2.02°）的浅底放大截图已看不到静态第二套边缘；0.14.5 的尾巴全量移除保持。
 

@@ -477,7 +477,11 @@
     rigHead.src = headUrl;
     rigTail.src = tailUrl;
     rigActive = true;
+    // Hard-cut over from the whole frame: don't let the regular layers fade
+    // out during the first 160ms while the rig parts are already moving.
+    document.body.classList.add("rig-transition-off");
     document.body.classList.add("rig-active");
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("rig-transition-off")));
     // Browser-native transform on the split head layer, pivot 50% / 46% (=375,460).
     rigHeadAnimation = rigHead.animate(
       [
@@ -522,10 +526,12 @@
     }
     if (rigActive || rigHead.getAttribute("src")) {
       rigActive = false;
+      document.body.classList.add("rig-transition-off");
       document.body.classList.remove("rig-active");
       rigHead.removeAttribute("src");
       rigBody.removeAttribute("src");
       rigTail.removeAttribute("src");
+      requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("rig-transition-off")));
     }
     delete document.body.dataset.idleAction;
     root.style.setProperty("--idle-tilt", "0deg");
