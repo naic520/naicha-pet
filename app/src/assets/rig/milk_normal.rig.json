@@ -48,7 +48,7 @@
   "status": "pilot asset split; not wired into renderer yet",
   "headCutY": 468,
   "bodyOverlapStartY": 469,
-  "note": "v0.14.3 ghost fix attempt: body starts at y469 (no duplicated head band); all tail pixels removed from body. Needs live visual QA.",
+  "note": "v0.14.4: tail mask dilated to MaxFilter19 so the complete outer fringe is gone from body externally; body keeps root x<585 for hidden overlap. Head has no duplicated band (body starts y469).",
   "tailCandidate": {
     "status": "tail fully removed from body (no static twin); root relies on pivot overlap"
   },

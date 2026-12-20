@@ -44,14 +44,16 @@ while q:
         if 0 <= yy < 1000 and 0 <= xx < 750 and not interior[yy, xx] and bright[yy, xx]:
             interior[yy, xx] = True
             q.append((yy, xx))
-tail_bin = np.array(Image.fromarray((interior * 255).astype(np.uint8), "L").filter(ImageFilter.MaxFilter(9))) > 0
+tail_bin = np.array(Image.fromarray((interior * 255).astype(np.uint8), "L").filter(ImageFilter.MaxFilter(19))) > 0
 tail_bin &= alpha > 0
 tail_arr = np.zeros((1000, 750, 4), dtype=np.uint8)
 tail_arr[tail_bin] = a[tail_bin]
 tail = Image.fromarray(tail_arr, "RGBA")
 tail.save(RIG / "milk_normal_tail.png", optimize=True)
-# Remove every tail pixel from the body so the rotating tail has no static twin.
-b[tail_bin] = 0
+# Remove the whole external tail (including its outer antialias fringe) from the body.
+# The root x<585 stays in the body as the hidden skirt-side overlap; the tail layer is
+# drawn underneath the body, so that root overlap is never visible at rest or moving.
+b[tail_bin & (np.arange(750)[None, :] >= 585)] = 0
 Image.fromarray(h, "RGBA").save(RIG / "milk_normal_head.png", optimize=True)
 Image.fromarray(b, "RGBA").save(RIG / "milk_normal_body.png", optimize=True)
 
