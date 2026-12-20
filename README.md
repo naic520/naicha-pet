@@ -46,7 +46,9 @@
 
 原始生成图在 `表情差分/raw/`、`异教徒naic/raw/`，提示词同目录；`key_green.py` 负责绿幕抠透明，`make_expression_sheets.py` 负责复制并对齐成品、生成预览。
 
-## 当前状态（v0.16.1）
+## 当前状态（v0.17.0）
+
+- **v0.17.0 接入本机 Qwen 自动回复**：主进程新增 `src/qwen-bridge.js`，默认 POST `http://127.0.0.1:11434/api/chat`（Ollama），模型 `qwen2.5-zh:latest`（实测 Q4_K_M、7.6B，热身后约0.3–1.4秒一条短回复）。桌面 `Ctrl+Alt+T` 的 user 消息现在会自动排队调用本地 Qwen，按发送时形态选人设的 system prompt（奶茶：温柔元气；异教徒 naic：冷淡嘴硬；伪装女仆 naic：明显结巴、克制温和，带奶茶记忆但不提禁词）；最近14条上下文、串行队列、90秒超时；回复写入 `role:"pet", source:"qwen"` 并触发全部层共同容器的弹跳和气泡。失败/伪装形态禁词或结巴检查不过→重试一次→角色化兜底 `source:"qwen-fallback"`，不会卡等待。`/status` 新增 `localReply` 状态；可用环境变量 `NAICHA_QWEN_MODEL`/`NAICHA_QWEN_URL` 换本地模型，`NAICHA_LOCAL_LLM=0` 关闭自动回复改用外部客户端。真实程序验证：伪装形态输入“今天好累啊，不太想动。”约1.08s得到结巴回复并显示在气泡；三形态各3条直连 Ollama smoke 全部通过人设/禁词检查。
 
 - **v0.16.1 找到“动画在动、底图静止”的真正残因：全帧 gaze/blink 叠层没跟 sprite 一起动**：`sprite-gaze.png`/`sprite-blink.png` 不是纯眼睛透明小图，而是整张不透明立绘（不透明像素 359,976，与 base 仅眼区不同）。此前 WAAPI 小动作只作用在 `#sprite`，opacity=1 的 `#sprite-gaze` 全帧副本留在原处盖住正在动的底图，所以看着有静止底子/多图；三形态共用这层，所以不是拆件问题。v0.16.1 在 `#pet-breath` 内加共同容器 `#sprite-motion` 包住所有整帧层（base/gaze/blink/rig），`animateSprite()` 的取消和 `animate()` 都改为作用于这个容器，子层不再各自做 transform。实测 gaze opacity=1 可见时 POST /say 触发弹跳：调用日志只有 `id:'sprite-motion', duration:280`，#sprite/#sprite-gaze 均 0 条自身动画，全部随容器一起动。
 

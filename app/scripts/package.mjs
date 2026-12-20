@@ -32,7 +32,7 @@ const appPaths = await packager({
   out: outDir,
   name: "NaichaPet",
   executableName: "NaichaPet",
-  "appVersion": "0.16.1",
+  "appVersion": "0.17.0",
   platform: "win32",
   arch: "x64",
   asar: true,

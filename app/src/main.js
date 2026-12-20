@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, screen, globalShor
 const path = require("node:path");
 const Store = require("electron-store");
 const { DEFAULT_DIALOGUE_PORT, createDialogueServer, cleanDialogueText } = require("./dialogue-server");
+const { DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, requestQwenReply, fallbackLine } = require("./qwen-bridge");
 const {
   CHARACTERS,
   FORM_ORDER,
@@ -64,6 +65,17 @@ if (!gotLock) {
   let dialogueApi = { running: false, port: DEFAULT_DIALOGUE_PORT, error: null };
   const conversation = [];
   let nextMessageId = 1;
+  let localReply = {
+    enabled: process.env.NAICHA_LOCAL_LLM !== "0",
+    provider: "ollama",
+    model: process.env.NAICHA_QWEN_MODEL || DEFAULT_QWEN_MODEL,
+    endpoint: process.env.NAICHA_QWEN_URL || DEFAULT_QWEN_URL,
+    status: "idle",
+    pending: 0,
+    lastError: null,
+    lastLatencyMs: null,
+  };
+  let localReplyQueue = Promise.resolve();
 
   function isFromPet(event) {
     return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
@@ -294,6 +306,66 @@ if (!gotLock) {
     return { messages: conversation.filter((message) => message.id > after), next: Math.max(after, lastId) };
   }
 
+  async function generateLocalReply(userMessage, character) {
+    if (!localReply.enabled) return;
+    localReply.status = "thinking";
+    const startedAt = Date.now();
+    const snapshot = conversation.filter((message) => message.id <= userMessage.id && (message.role === "user" || message.role === "pet"));
+    try {
+      let result = await requestQwenReply({
+        character,
+        history: snapshot,
+        model: localReply.model,
+        endpoint: localReply.endpoint,
+      });
+      if (!result.valid) {
+        // The disguised-maid persona has strict wording. Give the model one
+        // correction pass before falling back to a safe in-character line.
+        result = await requestQwenReply({
+          character,
+          history: snapshot.concat([{
+            role: "user",
+            text: "（提醒：请重新回答上一条。必须明显结巴、有重复起音或停顿；不能出现“奶茶”“装”“练习”“大概”“学得”“语气”这些字词。只输出台词。）",
+          }]),
+          model: localReply.model,
+          endpoint: localReply.endpoint,
+        });
+      }
+      const usedFallback = !result.valid;
+      const text = result.valid ? result.text : fallbackLine(character);
+      const duration = Math.min(12000, Math.max(2600, 2300 + Array.from(text).length * 95));
+      const petMessage = recordMessage("pet", text, usedFallback ? "qwen-fallback" : "qwen", { duration, character });
+      localReply.lastLatencyMs = Date.now() - startedAt;
+      localReply.lastError = usedFallback ? "reply failed persona wording check" : null;
+      if (win && !win.isDestroyed()) {
+        if (!win.isVisible()) showPet();
+        win.webContents.send("pet:say", { text, duration });
+      }
+      return petMessage;
+    } catch (error) {
+      localReply.lastError = error && (error.name === "AbortError" ? "qwen timeout" : error.message) || "qwen failed";
+      const text = fallbackLine(character);
+      const duration = Math.min(12000, Math.max(2600, 2300 + Array.from(text).length * 95));
+      const petMessage = recordMessage("pet", text, "qwen-fallback", { duration, character });
+      localReply.lastLatencyMs = Date.now() - startedAt;
+      if (win && !win.isDestroyed()) win.webContents.send("pet:say", { text, duration });
+      return petMessage;
+    } finally {
+      localReply.pending = Math.max(0, localReply.pending - 1);
+      localReply.status = localReply.pending > 0 ? "queued" : "idle";
+    }
+  }
+
+  function enqueueLocalReply(userMessage) {
+    if (!localReply.enabled) return;
+    localReply.status = "queued";
+    localReply.pending += 1;
+    const character = state && state.character ? state.character : "milk";
+    localReplyQueue = localReplyQueue
+      .then(() => generateLocalReply(userMessage, character))
+      .catch((error) => console.error("Local reply queue error:", error));
+  }
+
   function dialogueStatus() {
     return {
       version: app.getVersion(),
@@ -301,6 +373,15 @@ if (!gotLock) {
       visible: Boolean(win && !win.isDestroyed() && win.isVisible()),
       dialogueOpen,
       lastMessageId: nextMessageId - 1,
+      localReply: {
+        enabled: localReply.enabled,
+        provider: localReply.provider,
+        model: localReply.model,
+        status: localReply.status,
+        pending: localReply.pending,
+        lastError: localReply.lastError,
+        lastLatencyMs: localReply.lastLatencyMs,
+      },
     };
   }
 
@@ -608,7 +689,8 @@ if (!gotLock) {
       const checked = cleanDialogueText(rawText);
       if (checked.error) return { ok: false, error: checked.error };
       const message = recordMessage("user", checked.text, "desktop");
-      return { ok: true, id: message.id };
+      enqueueLocalReply(message);
+      return { ok: true, id: message.id, localReply: localReply.enabled };
     });
 
     ipcMain.on("pet:drag-start", (event) => {
