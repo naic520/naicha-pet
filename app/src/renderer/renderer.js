@@ -3,6 +3,7 @@
 (() => {
   const root = document.documentElement;
   const petSlot = document.getElementById("pet-slot");
+  const spriteMotion = document.getElementById("sprite-motion");
   const sprite = document.getElementById("sprite");
   const spritePrev = document.getElementById("sprite-prev");
   const gazeLayer = document.getElementById("sprite-gaze");
@@ -37,6 +38,7 @@
 
   let bubbleTimer = null;
   let dialogueOpen = false;
+  let dialogueWaiting = false;
   let interactive = false;
   let pointerDown = false;
   let dragStarted = false;
@@ -65,13 +67,15 @@
   let idleFidgetTimer = null;
   let idleFidgetEndTimer = null;
   let idleFidgetActive = false;
-  let idleFidgetIndex = 0;
+  let idleFidgetBag = [];
+  let lastIdleFidgetAction = null;
   let idleFidgetAnimation = null;
   let rigActive = false;
   let rigHeadAnimation = null;
   let rigTailAnimation = null;
   let interactionStreak = { zone: null, count: 0, lastAt: 0 };
   let interactionCooldownUntil = 0;
+  let lastTouchAt = 0;
 
   function currentForm() {
     return catalog.find((item) => item.id === state.character) || catalog[0];
@@ -229,13 +233,15 @@
   }
 
   function animateSprite(frames, options) {
-    if (typeof sprite.animate !== "function") return null;
+    if (typeof spriteMotion.animate !== "function") return null;
     // One transform animation owner at a time. Starting a new gesture cancels the
-    // previous one instead of letting both interpolate the same drawing.
-    for (const animation of sprite.getAnimations()) {
+    // previous one instead of letting both interpolate the same drawing. The
+    // wrapper carries every visible full-frame overlay, so a gaze/blink copy
+    // can never stay behind as a stationary layer while the base sprite moves.
+    for (const animation of spriteMotion.getAnimations()) {
       try { animation.cancel(); } catch { /* already finished */ }
     }
-    return sprite.animate(frames, options);
+    return spriteMotion.animate(frames, options);
   }
 
   function pop() {
@@ -270,6 +276,19 @@
     if (lines.length > 1 && index === lastLineByZone.get(key)) index = (index + 1) % lines.length;
     lastLineByZone.set(key, index);
     return lines[index];
+  }
+
+  function pickIdleThought(form) {
+    if (!form || !form.lines) return "";
+    const hour = new Date().getHours();
+    const pools = [];
+    if (hour >= 5 && hour < 11) pools.push("thoughtsMorning");
+    else if ((hour >= 17 && hour < 23)) pools.push("thoughtsEvening");
+    else if (hour >= 23 || hour < 5) pools.push("thoughtsLateNight");
+    if (performance.now() - lastTouchAt < 24000) pools.push("thoughtsAfterTouch");
+    pools.push("thoughts");
+    const pool = pools[Math.floor(Math.random() * pools.length)];
+    return pickLine(form, pool);
   }
 
   function wiggle(strength = 1) {
@@ -364,6 +383,7 @@
     const form = currentForm();
     if (!form) return;
     const level = nextInteractionLevel(zone);
+    lastTouchAt = performance.now();
     const text = pickLine(form, level === 1 ? zone : `${zone}${level}`) || pickLine(form, zone);
     const soft = state.character === "milk" || state.character === "disguise";
     stopBlinkTimers();
@@ -399,7 +419,7 @@
       if (state && state.expression === 0 && !pointerDown && !document.hidden && !napActive && !bubble.classList.contains("visible")) {
         const form = currentForm();
         const thinking = Boolean(form && form.lines && form.lines.thoughts && form.lines.thoughts.length && Math.random() < 0.4);
-        const line = pickLine(form, thinking ? "thoughts" : "idle");
+        const line = thinking ? pickIdleThought(form) : pickLine(form, "idle");
         if (line) showBubble(line, thinking ? 5200 : 4200, thinking ? "thought" : "speech");
       }
       scheduleIdleTalk(randomBetween(26000, 50000));
@@ -562,9 +582,18 @@
 
   function runIdleFidget() {
     if (idleFidgetActive || napActive || pointerDown || !state || state.expression !== 0 || document.hidden) return;
-    const actions = ["glance-left", "tilt", "glance-right", "stretch", "sway", "perk"];
-    const action = actions[idleFidgetIndex % actions.length];
-    idleFidgetIndex += 1;
+    if (!idleFidgetBag.length) {
+      idleFidgetBag = ["glance-left", "tilt", "glance-right", "stretch", "sway", "perk"];
+      for (let i = idleFidgetBag.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [idleFidgetBag[i], idleFidgetBag[j]] = [idleFidgetBag[j], idleFidgetBag[i]];
+      }
+      if (idleFidgetBag[0] === lastIdleFidgetAction) {
+        [idleFidgetBag[0], idleFidgetBag[1]] = [idleFidgetBag[1], idleFidgetBag[0]];
+      }
+    }
+    const action = idleFidgetBag.shift();
+    lastIdleFidgetAction = action;
     idleFidgetActive = true;
     document.body.dataset.idleAction = action;
     if (action === "tilt" && isRigPilot()) {
@@ -959,14 +988,29 @@
     if (idleFidgetActive) finishIdleFidget();
     const duration = Math.min(15000, Math.max(3000, 2300 + Array.from(text).length * 95));
     showBubble(text, duration, "speech");
+    setDialogueWaiting(false);
+    pop();
     return true;
   }
 
+  function setDialogueWaiting(waiting) {
+    dialogueWaiting = Boolean(waiting);
+    dialogueInput.placeholder = dialogueWaiting ? "已发送，等她回应…" : "和她说句话…";
+    dialogueForm.classList.toggle("waiting", dialogueWaiting);
+  }
+
   function bindDialogueInput() {
-    dialogueForm.addEventListener("submit", (event) => {
+    dialogueForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (speakDialogue(dialogueInput.value)) dialogueInput.value = "";
+      const text = dialogueInput.value.replace(/\s+/g, " ").trim();
+      if (!text) {
+        dialogueInput.focus();
+        return;
+      }
+      dialogueInput.value = "";
       dialogueInput.focus();
+      const result = await window.petAPI.sendUserMessage(text);
+      if (result && result.ok) setDialogueWaiting(true);
     });
     dialogueClose.addEventListener("click", () => setDialogueOpen(false));
     window.addEventListener("keydown", (event) => {

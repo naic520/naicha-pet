@@ -46,7 +46,11 @@
 
 原始生成图在 `表情差分/raw/`、`异教徒naic/raw/`，提示词同目录；`key_green.py` 负责绿幕抠透明，`make_expression_sheets.py` 负责复制并对齐成品、生成预览。
 
-## 当前状态（v0.15.0）
+## 当前状态（v0.16.1）
+
+- **v0.16.1 找到“动画在动、底图静止”的真正残因：全帧 gaze/blink 叠层没跟 sprite 一起动**：`sprite-gaze.png`/`sprite-blink.png` 不是纯眼睛透明小图，而是整张不透明立绘（不透明像素 359,976，与 base 仅眼区不同）。此前 WAAPI 小动作只作用在 `#sprite`，opacity=1 的 `#sprite-gaze` 全帧副本留在原处盖住正在动的底图，所以看着有静止底子/多图；三形态共用这层，所以不是拆件问题。v0.16.1 在 `#pet-breath` 内加共同容器 `#sprite-motion` 包住所有整帧层（base/gaze/blink/rig），`animateSprite()` 的取消和 `animate()` 都改为作用于这个容器，子层不再各自做 transform。实测 gaze opacity=1 可见时 POST /say 触发弹跳：调用日志只有 `id:'sprite-motion', duration:280`，#sprite/#sprite-gaze 均 0 条自身动画，全部随容器一起动。
+
+- **v0.16.0 双向对话收件箱 + 上下文小心思 + 小动作随机袋**：桌面输入框不再把用户文字当桌宠台词直接显示，而是以 `role:"user"` 进入主进程内存消息日志；外部客户端用 `GET /messages?after=N` 增量取用户消息，再用 `POST /say` 回复（role:"pet"、返回消息 id、最多保留200条、重启清空）。输入框发送后显示“已发送，等她回应…”，收到 `/say` 后恢复，并触发 280ms sprite 回应弹跳。新增 `/messages` 与 `lastMessageId`，现在 `/say` 响应带 `id`。小心思按时段（早5–11、晚17–23、深夜23–5）与最近24秒被摸过头优先抽取新增的 `thoughtsMorning/Evening/LateNight/AfterTouch`（每形态各2条，伪装台词仍全部带结巴且守禁词规则）；实测23点出现奶荼深夜台词。待机小动作从固定顺序改成每轮洗牌袋，六种动作不连续重复。v0.15.0的整帧单动画约束保持不变。
 
 - **v0.15.0 关闭重影试验，改为稳定整帧 + 新微动作 + 对话接口**：`ENABLE_RIG_PILOT=false`，奶茶头尾拆件动画停用留档；三形态都走整帧。按用户反馈（另外两个形态也有多图），确认问题在共用的动画淡出而非切块：`crossfadeTo` 不再用 `sprite-prev` 旧整帧叠着淡出，直接硬切新整帧；眨眼/眼神层去掉 opacity 过渡；所有 `sprite.animate` 小动作统一走 `animateSprite()`，开始新动作前取消上一段 transform 动画，同一时刻只保留一个主变形动画。整帧待机动作加上 `sway`（左右轻晃）和 `perk`（踮一下）轮换；待机独白约 40% 走各形态的 `lines.thoughts`（每形态5条）显示为虚线淡紫气泡。对话接口：`127.0.0.1:17321` 的 `GET /status`、`POST /say {"text":"…"}`；桌面 `Ctrl+Alt+T` 或右键/托盘「和她说句话…」打开输入框，回车发送，Esc/× 关闭。详见 `对话接口.md`。
 

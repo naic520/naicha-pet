@@ -68,6 +68,18 @@ body {
   filter: drop-shadow(0 5px 3px rgba(27, 16, 29, 0.28));
 }
 
+/* All full-frame overlays (base, gaze, blink) and rig layers live in this
+   single motion wrapper. WAAPI gestures must animate the wrapper, never just
+   #sprite: otherwise a visible gaze/blink full-frame copy stays still on top. */
+#sprite-motion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
 body.seated #pet-breath {
   transform-origin: 50% var(--seat-anchor);
   filter: drop-shadow(0 1px 1px rgba(27, 16, 29, 0.22));

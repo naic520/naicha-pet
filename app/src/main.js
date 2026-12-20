@@ -3,7 +3,7 @@
 const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, screen, globalShortcut } = require("electron");
 const path = require("node:path");
 const Store = require("electron-store");
-const { DEFAULT_DIALOGUE_PORT, createDialogueServer } = require("./dialogue-server");
+const { DEFAULT_DIALOGUE_PORT, createDialogueServer, cleanDialogueText } = require("./dialogue-server");
 const {
   CHARACTERS,
   FORM_ORDER,
@@ -62,6 +62,8 @@ if (!gotLock) {
   let dialogueOpen = false;
   let dialogueServer = null;
   let dialogueApi = { running: false, port: DEFAULT_DIALOGUE_PORT, error: null };
+  const conversation = [];
+  let nextMessageId = 1;
 
   function isFromPet(event) {
     return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
@@ -273,12 +275,32 @@ if (!gotLock) {
     rebuildTrayMenu();
   }
 
+  function recordMessage(role, text, source, extra = {}) {
+    const message = {
+      id: nextMessageId++,
+      role,
+      text,
+      source,
+      at: new Date().toISOString(),
+      ...extra,
+    };
+    conversation.push(message);
+    if (conversation.length > 200) conversation.splice(0, conversation.length - 200);
+    return message;
+  }
+
+  function messagesAfter(after) {
+    const lastId = conversation.length ? conversation[conversation.length - 1].id : after;
+    return { messages: conversation.filter((message) => message.id > after), next: Math.max(after, lastId) };
+  }
+
   function dialogueStatus() {
     return {
       version: app.getVersion(),
       state: publicState(),
       visible: Boolean(win && !win.isDestroyed() && win.isVisible()),
       dialogueOpen,
+      lastMessageId: nextMessageId - 1,
     };
   }
 
@@ -286,11 +308,13 @@ if (!gotLock) {
     dialogueServer = createDialogueServer({
       port: DEFAULT_DIALOGUE_PORT,
       getStatus: dialogueStatus,
+      getMessages: messagesAfter,
       onSay: ({ text, duration }) => {
         if (!win || win.isDestroyed()) return false;
         if (!win.isVisible()) showPet();
+        const message = recordMessage("pet", text, "api", { duration });
         win.webContents.send("pet:say", { text, duration });
-        return true;
+        return { id: message.id };
       },
     });
     dialogueServer.start().then(({ port }) => {
@@ -577,6 +601,14 @@ if (!gotLock) {
       } else {
         closeDialogue();
       }
+    });
+
+    ipcMain.handle("pet:send-user-message", (event, rawText) => {
+      if (!isFromPet(event)) return { ok: false, error: "unauthorized" };
+      const checked = cleanDialogueText(rawText);
+      if (checked.error) return { ok: false, error: checked.error };
+      const message = recordMessage("user", checked.text, "desktop");
+      return { ok: true, id: message.id };
     });
 
     ipcMain.on("pet:drag-start", (event) => {

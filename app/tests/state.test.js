@@ -111,6 +111,11 @@ for (const id of FORM_ORDER) {
 assert.equal(catalog[0].lines.head.length, 4);
 assert.equal(catalog[1].lines.idle.length, 6);
 for (const id of FORM_ORDER) assert.equal(CHARACTERS[id].lines.thoughts.length, 5);
+for (const id of FORM_ORDER) {
+  for (const zone of ["thoughtsMorning", "thoughtsEvening", "thoughtsLateNight", "thoughtsAfterTouch"]) {
+    assert.equal(CHARACTERS[id].lines[zone].length, 2, `${id}.${zone}`);
+  }
+}
 // The disguise form never says out loud that she is pretending / practising,
 // and never refers to 奶茶 by name: she simply speaks in 奶茶's warm way.
 const disguiseSpoken = [...Object.values(CHARACTERS.disguise.lines).flat(), CHARACTERS.disguise.expressions[0].bubble];

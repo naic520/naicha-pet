@@ -14,7 +14,8 @@ assert.equal(cleanDialogueText("好".repeat(280)).text.length, 280);
   const server = createDialogueServer({
     port: 0,
     getStatus: () => ({ version: "test", state: { character: "naic" }, visible: true, dialogueOpen: false }),
-    onSay: (message) => { said.push(message); return true; },
+    getMessages: (after) => ({ messages: after < 2 ? [{ id: 2, role: "user", text: "在吗？" }] : [], next: Math.max(after, 2) }),
+    onSay: (message) => { said.push(message); return { id: 42 }; },
   });
   const { host, port } = await server.start();
   assert.equal(host, "127.0.0.1");
@@ -36,7 +37,20 @@ assert.equal(cleanDialogueText("好".repeat(280)).text.length, 280);
     body = await response.json();
     assert.equal(body.text, "今天也辛苦啦。");
     assert.equal(body.duration, 1200);
+    assert.equal(body.id, 42);
     assert.deepEqual(said, [{ text: "今天也辛苦啦。", duration: 1200 }]);
+
+    response = await fetch(`${base}/messages?after=0`);
+    assert.equal(response.status, 200);
+    body = await response.json();
+    assert.deepEqual(body.messages, [{ id: 2, role: "user", text: "在吗？" }]);
+    assert.equal(body.next, 2);
+    response = await fetch(`${base}/messages?after=2`);
+    body = await response.json();
+    assert.deepEqual(body.messages, []);
+    assert.equal(body.next, 2);
+    response = await fetch(`${base}/messages?after=-1`);
+    assert.equal(response.status, 400);
 
     response = await fetch(`${base}/say`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" });
     assert.equal(response.status, 400);

@@ -85,6 +85,22 @@ const CHARACTERS = Object.freeze({
         "如果我也能帮上你的忙，就好了。",
         "嘿嘿……今天的我，是不是也很可爱？",
       ]),
+      thoughtsMorning: Object.freeze([
+        "早上的光……软软的，好想再赖一小会儿。",
+        "今天也，要从一杯温水开始呀。",
+      ]),
+      thoughtsEvening: Object.freeze([
+        "天快黑了……今天的你，累不累呀？",
+        "晚风凉凉的，记得加件外套哦。",
+      ]),
+      thoughtsLateNight: Object.freeze([
+        "这么晚还没睡呀……我陪你把这一小段忙完。",
+        "唔……再熬夜的话，明天会没精神的哦。",
+      ]),
+      thoughtsAfterTouch: Object.freeze([
+        "刚才被摸头的地方……好像还留着一点暖意。",
+        "嘿嘿……下次再摸得轻一点，也不介意。",
+      ]),
       sleepy: Object.freeze([
         "哈啊……有一点困了。",
         "就眯一小会儿……",
@@ -181,6 +197,22 @@ const CHARACTERS = Object.freeze({
         "……要是他先开口，就勉强听一句。",
         "……这笔账，记着记着，好像也没那么生气了。",
       ]),
+      thoughtsMorning: Object.freeze([
+        "……早晨的空气，还算清醒。",
+        "……别空着肚子出门。",
+      ]),
+      thoughtsEvening: Object.freeze([
+        "……天黑了。手上的事，收一收。",
+        "……夜风起来，披件衣服。",
+      ]),
+      thoughtsLateNight: Object.freeze([
+        "……这么晚还不睡，是嫌明天不够累？",
+        "……我只等到这里。剩下的，明天再说。",
+      ]),
+      thoughtsAfterTouch: Object.freeze([
+        "……刚才，手放在哪里了。",
+        "……算了。只此一次。",
+      ]),
       sleepy: Object.freeze([
         "……闭目养神。",
         "……安静一会儿。",
@@ -275,6 +307,22 @@ const CHARACTERS = Object.freeze({
         "唔……我、我这样……是不是、太严肃了……",
         "如、如果……你、你不嫌弃的话……多、多待一会儿……也、也可以。",
         "嘿、嘿嘿……被、被摸头的时候……好像、好像有点安心。",
+      ]),
+      thoughtsMorning: Object.freeze([
+        "早、早上好……今、今天也、也请多关照……",
+        "唔……早、早饭……要、要记得吃哦。",
+      ]),
+      thoughtsEvening: Object.freeze([
+        "天、天黑了……你、你今天、辛不辛苦呀？",
+        "晚、晚上凉……要、要加、加件衣服……",
+      ]),
+      thoughtsLateNight: Object.freeze([
+        "这、这么晚了……还、还没睡吗……我、我陪、陪你一会儿……",
+        "再、再熬夜……明、明天会、会没精神的哦……",
+      ]),
+      thoughtsAfterTouch: Object.freeze([
+        "刚、刚才……被、被摸头的地方……还、还暖暖的……",
+        "嘿、嘿嘿……下、下次……轻、轻一点，也、也可以……",
       ]),
       sleepy: Object.freeze([
         "哈、哈啊……有、有一点困了。",

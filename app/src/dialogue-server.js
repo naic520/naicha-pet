@@ -25,7 +25,7 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
-function createDialogueServer({ port = DEFAULT_DIALOGUE_PORT, getStatus, onSay }) {
+function createDialogueServer({ port = DEFAULT_DIALOGUE_PORT, getStatus, getMessages, onSay }) {
   let server = null;
   const handler = (req, res) => {
     // Loopback only. Rejecting foreign Host headers also blocks browser DNS-rebinding pages.
@@ -51,6 +51,26 @@ function createDialogueServer({ port = DEFAULT_DIALOGUE_PORT, getStatus, onSay }
         sendJson(res, 200, { ok: true, app: "naicha-pet", ...getStatus() });
       } catch {
         sendJson(res, 500, { ok: false, error: "status unavailable" });
+      }
+      return;
+    }
+    if (url.pathname === "/messages") {
+      if (req.method !== "GET") {
+        res.setHeader("Allow", "GET");
+        sendJson(res, 405, { ok: false, error: "method not allowed" });
+        return;
+      }
+      const rawAfter = url.searchParams.get("after");
+      const after = rawAfter === null || rawAfter === "" ? 0 : Number(rawAfter);
+      if (!Number.isFinite(after) || after < 0) {
+        sendJson(res, 400, { ok: false, error: "after must be a non-negative number" });
+        return;
+      }
+      try {
+        const result = typeof getMessages === "function" ? getMessages(Math.floor(after)) : { messages: [], next: Math.floor(after) };
+        sendJson(res, 200, { ok: true, ...result });
+      } catch {
+        sendJson(res, 500, { ok: false, error: "messages unavailable" });
       }
       return;
     }
@@ -95,11 +115,18 @@ function createDialogueServer({ port = DEFAULT_DIALOGUE_PORT, getStatus, onSay }
           ? Math.max(1200, Math.min(15000, Math.round(requested)))
           : Math.min(12000, Math.max(2600, 2300 + Array.from(text).length * 95));
         try {
-          if (onSay({ text, duration }) === false) {
+          const delivered = onSay({ text, duration });
+          if (delivered === false) {
             sendJson(res, 503, { ok: false, error: "pet renderer is not available" });
             return;
           }
-          sendJson(res, 202, { ok: true, accepted: true, text, duration });
+          sendJson(res, 202, {
+            ok: true,
+            accepted: true,
+            text,
+            duration,
+            id: delivered && Number.isInteger(delivered.id) ? delivered.id : null,
+          });
         } catch {
           sendJson(res, 500, { ok: false, error: "could not deliver dialogue" });
         }
