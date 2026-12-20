@@ -50,10 +50,9 @@ tail_arr = np.zeros((1000, 750, 4), dtype=np.uint8)
 tail_arr[tail_bin] = a[tail_bin]
 tail = Image.fromarray(tail_arr, "RGBA")
 tail.save(RIG / "milk_normal_tail.png", optimize=True)
-# Remove the whole external tail (including its outer antialias fringe) from the body.
-# The root x<585 stays in the body as the hidden skirt-side overlap; the tail layer is
-# drawn underneath the body, so that root overlap is never visible at rest or moving.
-b[tail_bin & (np.arange(750)[None, :] >= 585)] = 0
+# Remove the ENTIRE tail mask (including its complete outer fringe) from the body.
+# No pixel may remain in both body and tail; the tail layer behind it supplies the art.
+b[tail_bin] = 0
 Image.fromarray(h, "RGBA").save(RIG / "milk_normal_head.png", optimize=True)
 Image.fromarray(b, "RGBA").save(RIG / "milk_normal_body.png", optimize=True)
 
