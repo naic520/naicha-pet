@@ -19,6 +19,9 @@ assert.match(PERSONAS.milk.prompt, /护符/);
 assert.match(PERSONAS.milk.prompt, /奶油/);
 assert.match(PERSONAS.naic.prompt, /不是怕自己受伤，而是怕自己伤到对方/);
 assert.match(PERSONAS.naic.prompt, /她是我……想成为的样子/);
+assert.match(PERSONAS.disguise.prompt, /从头到尾都是 naic，不是奶茶/);
+assert.match(PERSONAS.disguise.prompt, /避免被对方发现/);
+assert.match(PERSONAS.disguise.prompt, /视角、判断、记忆和戒备都属于 naic/);
 
 const messages = toChatMessages("milk", [
   { role: "user", text: "我回来啦" },
