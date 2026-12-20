@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, screen, globalShortcut } = require("electron");
 const path = require("node:path");
 const Store = require("electron-store");
+const { DEFAULT_DIALOGUE_PORT, createDialogueServer } = require("./dialogue-server");
 const {
   CHARACTERS,
   FORM_ORDER,
@@ -58,6 +59,9 @@ if (!gotLock) {
   let quitting = false;
   let hotkeyStatus = [];
   let fixedWindowSize = null;
+  let dialogueOpen = false;
+  let dialogueServer = null;
+  let dialogueApi = { running: false, port: DEFAULT_DIALOGUE_PORT, error: null };
 
   function isFromPet(event) {
     return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
@@ -250,6 +254,54 @@ if (!gotLock) {
     rebuildTrayMenu();
   }
 
+  function openDialogue() {
+    if (!win || win.isDestroyed()) return;
+    if (!win.isVisible()) showPet();
+    dialogueOpen = true;
+    win.setFocusable(true);
+    win.show();
+    win.focus();
+    win.webContents.send("pet:open-dialogue");
+    rebuildTrayMenu();
+  }
+
+  function closeDialogue() {
+    if (!dialogueOpen) return;
+    dialogueOpen = false;
+    if (!win || win.isDestroyed()) return;
+    win.setFocusable(false);
+    rebuildTrayMenu();
+  }
+
+  function dialogueStatus() {
+    return {
+      version: app.getVersion(),
+      state: publicState(),
+      visible: Boolean(win && !win.isDestroyed() && win.isVisible()),
+      dialogueOpen,
+    };
+  }
+
+  function startDialogueApi() {
+    dialogueServer = createDialogueServer({
+      port: DEFAULT_DIALOGUE_PORT,
+      getStatus: dialogueStatus,
+      onSay: ({ text, duration }) => {
+        if (!win || win.isDestroyed()) return false;
+        if (!win.isVisible()) showPet();
+        win.webContents.send("pet:say", { text, duration });
+        return true;
+      },
+    });
+    dialogueServer.start().then(({ port }) => {
+      dialogueApi = { running: true, port, error: null };
+      console.log(`Naicha pet dialogue API: http://127.0.0.1:${port}`);
+    }).catch((error) => {
+      dialogueApi = { running: false, port: DEFAULT_DIALOGUE_PORT, error: error.code || error.message || "listen failed" };
+      console.error("Could not start dialogue API:", error);
+    });
+  }
+
   function resetPosition() {
     if (!win || win.isDestroyed()) return;
     clearTimeout(standRecoveryTimer);
@@ -294,7 +346,7 @@ if (!gotLock) {
     const visible = Boolean(win && !win.isDestroyed() && win.isVisible());
     const template = [
       { label: `奶茶桌宠 · ${CHARACTERS[state.character].name} · ${expressionLabel()}`, enabled: false },
-      { label: "快捷键  Ctrl+Alt+M 切形态 · Ctrl+Alt+E 换表情 · Ctrl+Alt+0 召回", enabled: false },
+      { label: "快捷键  Ctrl+Alt+M 切形态 · Ctrl+Alt+E 换表情 · Ctrl+Alt+T 对话 · Ctrl+Alt+0 召回", enabled: false },
       { type: "separator" },
       ...FORM_ORDER.map((id) => ({
         label: CHARACTERS[id].name,
@@ -305,6 +357,8 @@ if (!gotLock) {
           click: () => patchState({ character: id, expression: index }),
         })),
       })),
+      { type: "separator" },
+      { label: "和她说句话…  Ctrl+Alt+T", click: openDialogue },
       { type: "separator" },
       {
         label: "置顶显示",
@@ -506,6 +560,7 @@ if (!gotLock) {
         standRemainingMs: Math.max(0, standUntil - Date.now()),
         dragging: Boolean(drag),
         draggedFromSeat: Boolean(drag && drag.lifted),
+        dialogueApi: { ...dialogueApi },
         hotkeys: hotkeyStatus.map(({ accelerator, ok }) => ({ accelerator, ok })),
       };
     });
@@ -513,6 +568,15 @@ if (!gotLock) {
     ipcMain.on("pet:set-interactive", (event, interactive) => {
       if (!isFromPet(event) || drag) return;
       setIgnoreMouse(!interactive);
+    });
+
+    ipcMain.on("pet:set-dialogue-open", (event, open) => {
+      if (!isFromPet(event)) return;
+      if (open) {
+        if (!dialogueOpen) openDialogue();
+      } else {
+        closeDialogue();
+      }
     });
 
     ipcMain.on("pet:drag-start", (event) => {
@@ -598,6 +662,7 @@ if (!gotLock) {
       { accelerator: "CommandOrControl+Alt+1", run: () => patchState({ expression: 0 }) },
       { accelerator: "CommandOrControl+Alt+2", run: () => patchState({ expression: 1 }) },
       { accelerator: "CommandOrControl+Alt+3", run: () => patchState({ expression: 2 }) },
+      { accelerator: "CommandOrControl+Alt+T", run: openDialogue },
       { accelerator: "CommandOrControl+Alt+0", run: () => resetPosition() },
     ];
     hotkeyStatus = definitions.map(({ accelerator, run }) => {
@@ -626,6 +691,7 @@ if (!gotLock) {
     createWindow();
     registerIpc();
     registerHotkeys();
+    startDialogueApi();
     startCursorTicker();
     topmostGuardTimer = setInterval(reassertTopmost, 300);
   }).catch((error) => {
@@ -651,6 +717,10 @@ if (!gotLock) {
     topmostGuardTimer = null;
     if (standRecoveryTimer) clearTimeout(standRecoveryTimer);
     standRecoveryTimer = null;
+    if (dialogueServer) {
+      dialogueServer.stop().catch(() => {});
+      dialogueServer = null;
+    }
   });
 
   app.on("will-quit", () => {

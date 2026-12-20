@@ -117,7 +117,7 @@ body.seated #seat-shadow {
 #sprite-gaze {
   z-index: 2;
   opacity: 0;
-  transition: opacity 90ms linear;
+  transition: none;
 }
 
 #sprite-gaze.visible {
@@ -127,7 +127,7 @@ body.seated #seat-shadow {
 #sprite-blink {
   z-index: 3;
   opacity: 0;
-  transition: opacity 46ms linear;
+  transition: none;
 }
 
 #sprite-blink.visible {
@@ -267,6 +267,22 @@ body.napping #pet-tilt {
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
+/* A quieter, dashed bubble for the rare idle inner monologue. */
+#bubble.thought {
+  border-style: dashed;
+  border-color: #8a6a8d;
+  background: #fffaf7;
+  color: #5a3c53;
+  box-shadow: 0 3px 0 rgba(74, 48, 52, 0.08);
+  font-weight: 500;
+}
+
+#bubble.thought::after {
+  border-style: dashed;
+  border-color: #8a6a8d;
+  background: #fffaf7;
+}
+
 body.form-naic #bubble {
   border-color: #130e1c;
   background: #2b2038;
@@ -277,6 +293,96 @@ body.form-naic #bubble {
 body.form-naic #bubble::after {
   border-color: #130e1c;
   background: #2b2038;
+}
+
+body.form-naic #bubble.thought {
+  border-color: #9f8abe;
+  background: #21182f;
+  color: #e7d8ff;
+}
+
+body.form-naic #bubble.thought::after {
+  border-color: #9f8abe;
+  background: #21182f;
+}
+
+/* Local text entry. Intentionally only visible while opened from the tray/menu/hotkey. */
+#dialogue-form {
+  position: absolute;
+  z-index: 20;
+  top: 8px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: min(352px, calc(100vw - 20px));
+  padding: 5px;
+  border: 2px solid #5b3b3c;
+  border-radius: 16px;
+  background: #fff8f0;
+  box-shadow: 0 3px 0 rgba(74, 48, 52, 0.16);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+#dialogue-form[hidden] {
+  display: none;
+}
+
+#dialogue-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: #4a3034;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#dialogue-input::placeholder {
+  color: #ad8f91;
+}
+
+#dialogue-input:focus {
+  box-shadow: 0 0 0 2px rgba(185, 96, 125, 0.26);
+}
+
+#dialogue-form button {
+  flex: none;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: #efe0e2;
+  color: #5b3b3c;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#dialogue-form button:hover {
+  background: #e7ccd2;
+}
+
+body.form-naic #dialogue-form {
+  border-color: #130e1c;
+  background: #2b2038;
+  box-shadow: 0 3px 0 rgba(10, 6, 16, 0.35);
+}
+
+body.form-naic #dialogue-input {
+  background: #3b2e4e;
+  color: #ffe6e8;
+}
+
+body.form-naic #dialogue-form button {
+  background: #514063;
+  color: #ffe6e8;
 }
 
 #hint {

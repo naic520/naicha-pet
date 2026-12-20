@@ -103,13 +103,14 @@ assert.equal(currentExpression({ character: "naic", expression: 2 }).key, "naic_
 // Every expression has visible UI copy.
 for (const id of FORM_ORDER) {
   assert.ok(CHARACTERS[id].expressions.every((x) => x.label && x.bubble));
-  for (const zone of ["head", "head2", "head3", "body", "body2", "body3", "tail", "tail2", "tail3", "drag", "drop", "idle", "sleepy", "wakeNatural", "wakeManual"]) {
+  for (const zone of ["head", "head2", "head3", "body", "body2", "body3", "tail", "tail2", "tail3", "drag", "drop", "idle", "thoughts", "sleepy", "wakeNatural", "wakeManual"]) {
     assert.ok(Array.isArray(CHARACTERS[id].lines[zone]) && CHARACTERS[id].lines[zone].length > 0, `${id} has no ${zone} lines`);
     assert.ok(CHARACTERS[id].lines[zone].every((line) => typeof line === "string" && line.length > 0));
   }
 }
 assert.equal(catalog[0].lines.head.length, 4);
 assert.equal(catalog[1].lines.idle.length, 6);
+for (const id of FORM_ORDER) assert.equal(CHARACTERS[id].lines.thoughts.length, 5);
 // The disguise form never says out loud that she is pretending / practising,
 // and never refers to 奶茶 by name: she simply speaks in 奶茶's warm way.
 const disguiseSpoken = [...Object.values(CHARACTERS.disguise.lines).flat(), CHARACTERS.disguise.expressions[0].bubble];

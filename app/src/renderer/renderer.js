@@ -12,11 +12,15 @@
   const rigTail = document.getElementById("rig-tail");
   const bubble = document.getElementById("bubble");
   const bubbleText = document.getElementById("bubble-text");
+  const dialogueForm = document.getElementById("dialogue-form");
+  const dialogueInput = document.getElementById("dialogue-input");
+  const dialogueClose = document.getElementById("dialogue-close");
 
   const IMAGE_DIR = new URL("../assets/frames/", location.href);
   const RIG_DIR = new URL("../assets/rig/", location.href);
-  // Layered pilot stays enabled while the duplicated-underlayer ghosting is being fixed.
-  const ENABLE_RIG_PILOT = true;
+  // Layered rig is parked until the skeleton/mesh pass; the whole-frame fallback is
+  // the only shipping path for now (no ghost copies while a workaround is unfinished).
+  const ENABLE_RIG_PILOT = false;
   const imagePromises = new Map();
 
   const hitCanvas = document.createElement("canvas");
@@ -32,6 +36,7 @@
   let fadeCleanupTimer = null;
 
   let bubbleTimer = null;
+  let dialogueOpen = false;
   let interactive = false;
   let pointerDown = false;
   let dragStarted = false;
@@ -205,10 +210,11 @@
     bubble.style.setProperty("--bubble-arrow-left", `${arrowLeft.toFixed(1)}px`);
   }
 
-  function showBubble(text, duration = 2600) {
+  function showBubble(text, duration = 2600, kind = "speech") {
     if (!text) return;
     clearTimeout(bubbleTimer);
     bubbleText.textContent = text;
+    bubble.classList.toggle("thought", kind === "thought");
     bubble.classList.add("visible");
     bubble.setAttribute("aria-hidden", "false");
     positionBubble();
@@ -222,9 +228,19 @@
     bubble.setAttribute("aria-hidden", "true");
   }
 
+  function animateSprite(frames, options) {
+    if (typeof sprite.animate !== "function") return null;
+    // One transform animation owner at a time. Starting a new gesture cancels the
+    // previous one instead of letting both interpolate the same drawing.
+    for (const animation of sprite.getAnimations()) {
+      try { animation.cancel(); } catch { /* already finished */ }
+    }
+    return sprite.animate(frames, options);
+  }
+
   function pop() {
     if (typeof sprite.animate !== "function") return;
-    sprite.animate(
+    animateSprite(
       [
         { transform: "translateY(0) scale(1) rotate(0deg)" },
         { transform: "translateY(-4px) scale(1.026) rotate(-1.2deg)", offset: 0.38 },
@@ -258,7 +274,7 @@
 
   function wiggle(strength = 1) {
     if (typeof sprite.animate !== "function") return;
-    sprite.animate(
+    animateSprite(
       [
         { transform: "rotate(0deg) translateY(0)" },
         { transform: `rotate(${(-2.6 * strength).toFixed(2)}deg) translateY(-2px)` },
@@ -272,7 +288,7 @@
 
   function patPress() {
     if (typeof sprite.animate !== "function") return;
-    sprite.animate(
+    animateSprite(
       [
         { transform: "translateY(0) scale(1, 1)" },
         { transform: "translateY(2px) scale(1.018, 0.982)" },
@@ -285,7 +301,7 @@
 
   function landingSquash() {
     if (typeof sprite.animate !== "function") return;
-    sprite.animate(
+    animateSprite(
       [
         { transform: "translateY(-3px) scale(1.008, 0.994)" },
         { transform: "translateY(2px) scale(1.024, 0.974)", offset: 0.45 },
@@ -298,7 +314,7 @@
 
   function happySquirm() {
     if (typeof sprite.animate !== "function") return;
-    sprite.animate(
+    animateSprite(
       [
         { transform: "rotate(0deg) translateY(0) scale(1)" },
         { transform: "rotate(-2deg) translateY(-2px) scale(1.018)", offset: 0.25 },
@@ -381,8 +397,10 @@
     idleTalkTimer = setTimeout(() => {
       idleTalkTimer = null;
       if (state && state.expression === 0 && !pointerDown && !document.hidden && !napActive && !bubble.classList.contains("visible")) {
-        const line = pickLine(currentForm(), "idle");
-        if (line) showBubble(line, 4200);
+        const form = currentForm();
+        const thinking = Boolean(form && form.lines && form.lines.thoughts && form.lines.thoughts.length && Math.random() < 0.4);
+        const line = pickLine(form, thinking ? "thoughts" : "idle");
+        if (line) showBubble(line, thinking ? 5200 : 4200, thinking ? "thought" : "speech");
       }
       scheduleIdleTalk(randomBetween(26000, 50000));
     }, delay);
@@ -544,7 +562,7 @@
 
   function runIdleFidget() {
     if (idleFidgetActive || napActive || pointerDown || !state || state.expression !== 0 || document.hidden) return;
-    const actions = ["glance-left", "tilt", "glance-right", "stretch"];
+    const actions = ["glance-left", "tilt", "glance-right", "stretch", "sway", "perk"];
     const action = actions[idleFidgetIndex % actions.length];
     idleFidgetIndex += 1;
     idleFidgetActive = true;
@@ -565,9 +583,9 @@
       root.style.setProperty("--idle-tilt", `${soft}deg`);
       root.style.setProperty("--idle-y", "1px");
       idleFidgetEndTimer = setTimeout(finishIdleFidget, 1250);
-    } else {
+    } else if (action === "stretch") {
       if (typeof sprite.animate === "function") {
-        idleFidgetAnimation = sprite.animate(
+        idleFidgetAnimation = animateSprite(
           [
             { transform: "scale(1, 1) translateY(0)" },
             { transform: "scale(0.986, 1.028) translateY(-2px)", offset: 0.42 },
@@ -578,6 +596,35 @@
         );
       }
       idleFidgetEndTimer = setTimeout(finishIdleFidget, 1000);
+    } else if (action === "sway" && typeof sprite.animate === "function") {
+      // A quiet side-to-side sway, as if thinking of something and rocking a little.
+      idleFidgetAnimation = animateSprite(
+        [
+          { transform: "rotate(0deg) translateY(0)" },
+          { transform: "rotate(-1.3deg) translateY(-1px)", offset: 0.28 },
+          { transform: "rotate(1.1deg) translateY(0)", offset: 0.64 },
+          { transform: "rotate(-0.4deg) translateY(0)", offset: 0.84 },
+          { transform: "rotate(0deg) translateY(0)" },
+        ],
+        { duration: 1120, easing: "ease-in-out" }
+      );
+      idleFidgetEndTimer = setTimeout(finishIdleFidget, 1140);
+    } else if (action === "perk") {
+      // A tiny "oh?" perk-up: rise on tiptoe, then settle back.
+      if (typeof sprite.animate === "function") {
+        idleFidgetAnimation = animateSprite(
+          [
+            { transform: "translateY(0) scale(1, 1)" },
+            { transform: "translateY(-1.5px) scale(1.012, 1.022)", offset: 0.3 },
+            { transform: "translateY(0.5px) scale(0.998, 0.994)", offset: 0.62 },
+            { transform: "translateY(0) scale(1, 1)" },
+          ],
+          { duration: 860, easing: "ease-in-out" }
+        );
+      }
+      idleFidgetEndTimer = setTimeout(finishIdleFidget, 880);
+    } else {
+      idleFidgetEndTimer = setTimeout(finishIdleFidget, 880);
     }
   }
 
@@ -656,32 +703,11 @@
   }
 
   function crossfadeTo(newUrl) {
-    const oldUrl = sprite.getAttribute("src");
-    if (!oldUrl || oldUrl === newUrl) {
-      clearFade();
-      sprite.src = newUrl;
-      return;
-    }
-
-    clearTimeout(fadeCleanupTimer);
-    spritePrev.src = oldUrl;
-    spritePrev.style.transition = "none";
-    spritePrev.style.opacity = "1";
-    sprite.style.transition = "none";
+    // Single-frame invariant: never keep the previous drawing visible while the
+    // next one paints. The old overlay implementation kept two whole images on
+    // screen for ~150ms, which read as a second/ghost sprite on every form.
+    clearFade();
     sprite.src = newUrl;
-    sprite.style.opacity = "0";
-    // Commit the start state before starting the fade.
-    void sprite.offsetWidth;
-    spritePrev.style.transition = "opacity 130ms ease";
-    sprite.style.transition = "opacity 150ms ease";
-    spritePrev.style.opacity = "0";
-    sprite.style.opacity = "1";
-    fadeCleanupTimer = setTimeout(() => {
-      spritePrev.removeAttribute("src");
-      spritePrev.style.opacity = "0";
-      sprite.style.transition = "";
-      sprite.style.opacity = "1";
-    }, 190);
   }
 
   async function applyState(next) {
@@ -820,7 +846,7 @@
         }
         return;
       }
-      setInteractive(isOverPet(event.clientX, event.clientY));
+      setInteractive(dialogueOpen || isOverPet(event.clientX, event.clientY));
     });
 
     document.addEventListener("pointerup", async (event) => {
@@ -849,7 +875,7 @@
         resetTilt();
         landingSquash();
       }
-      setInteractive(isOverPet(event.clientX, event.clientY));
+      setInteractive(dialogueOpen || isOverPet(event.clientX, event.clientY));
       if (state && state.expression === 0) scheduleBlink(randomBetween(1200, 2800));
       updateGaze(state);
     });
@@ -871,7 +897,7 @@
     });
 
     document.documentElement.addEventListener("mouseleave", () => {
-      if (!pointerDown) setInteractive(false);
+      if (!pointerDown && !dialogueOpen) setInteractive(false);
     });
 
     window.addEventListener("contextmenu", (event) => {
@@ -905,6 +931,61 @@
     });
   }
 
+  // ---------- local dialogue input -----------------------------------------
+
+  function setDialogueOpen(open) {
+    const next = Boolean(open);
+    if (next === dialogueOpen) return;
+    dialogueOpen = next;
+    dialogueForm.hidden = !next;
+    document.body.classList.toggle("dialogue-open", next);
+    window.petAPI.setDialogueOpen(next);
+    if (next) {
+      if (idleFidgetActive) finishIdleFidget();
+      hideBubble();
+      setInteractive(true);
+      requestAnimationFrame(() => dialogueInput.focus());
+    } else {
+      dialogueInput.blur();
+      setInteractive(false);
+    }
+  }
+
+  function speakDialogue(rawText) {
+    const text = String(rawText || "").replace(/\s+/g, " ").trim();
+    if (!text) return false;
+    if (napActive) wakeFromNap("manual");
+    lastCursorActivity = performance.now();
+    if (idleFidgetActive) finishIdleFidget();
+    const duration = Math.min(15000, Math.max(3000, 2300 + Array.from(text).length * 95));
+    showBubble(text, duration, "speech");
+    return true;
+  }
+
+  function bindDialogueInput() {
+    dialogueForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (speakDialogue(dialogueInput.value)) dialogueInput.value = "";
+      dialogueInput.focus();
+    });
+    dialogueClose.addEventListener("click", () => setDialogueOpen(false));
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && dialogueOpen) {
+        event.preventDefault();
+        setDialogueOpen(false);
+      }
+    });
+    window.petAPI.onDialogueOpen(() => setDialogueOpen(true));
+    window.petAPI.onDialogue(({ text, duration }) => {
+      if (!speakDialogue(text)) return;
+      // An incoming API line replaces the preliminary duration with the sender's choice.
+      if (Number.isFinite(duration)) {
+        clearTimeout(bubbleTimer);
+        bubbleTimer = setTimeout(hideBubble, duration);
+      }
+    });
+  }
+
   async function init() {
     const bootstrap = await window.petAPI.getBootstrap();
     catalog = bootstrap.catalog;
@@ -924,6 +1005,7 @@
     loadImage(new URL("milk_normal_tail.png", RIG_DIR).href);
 
     bindPointerEvents();
+    bindDialogueInput();
     window.petAPI.onState((next) => {
       applyState(next);
     });
