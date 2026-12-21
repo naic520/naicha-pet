@@ -1,9 +1,67 @@
 "use strict";
 
+const { spawn, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
 const DEFAULT_QWEN_MODEL = "qwen2.5-zh:latest";
 const DEFAULT_QWEN_URL = "http://127.0.0.1:11434/api/chat";
 const HISTORY_LIMIT = 14;
 const MAX_REPLY_CHARS = 120;
+let lastOllamaStartAttempt = 0;
+
+function resolveOllamaExecutable() {
+  const candidates = [];
+  if (process.env.NAICHA_OLLAMA_BIN) candidates.push(process.env.NAICHA_OLLAMA_BIN);
+  if (process.env.LOCALAPPDATA) candidates.push(path.join(process.env.LOCALAPPDATA, "Programs", "Ollama", "ollama.exe"));
+  if (process.env.ProgramFiles) candidates.push(path.join(process.env.ProgramFiles, "Ollama", "ollama.exe"));
+  for (const candidate of candidates) {
+    try { if (candidate && fs.existsSync(candidate)) return candidate; } catch { /* keep looking */ }
+  }
+  try {
+    const output = execFileSync("where.exe", ["ollama"], { encoding: "utf8", windowsHide: true, timeout: 2500 });
+    for (const line of output.split(/\r?\n/)) {
+      const candidate = line.trim();
+      if (candidate && fs.existsSync(candidate)) return candidate;
+    }
+  } catch { /* ollama may not be installed or not on PATH */ }
+  return null;
+}
+
+// If the local Ollama service is not listening (for example its tray process was
+// closed or died while a game used the machine), start `ollama serve` hidden and
+// wait for its API to respond before the caller retries the chat request.
+async function ensureOllamaServer({ endpoint = DEFAULT_QWEN_URL, fetchImpl = globalThis.fetch, waitMs = 25000 } = {}) {
+  let url;
+  try { url = new URL(endpoint); } catch { return false; }
+  if (url.protocol !== "http:" || !/^(127\.0\.0\.1|localhost)$/i.test(url.hostname)) return false;
+  if (process.env.NAICHA_OLLAMA_AUTOSTART === "0") return false;
+  if (Date.now() - lastOllamaStartAttempt < 15000) return false;
+  lastOllamaStartAttempt = Date.now();
+  const executable = resolveOllamaExecutable();
+  if (!executable) return false;
+  try {
+    const child = spawn(executable, ["serve"], { detached: true, windowsHide: true, stdio: "ignore" });
+    if (typeof child.unref === "function") child.unref();
+  } catch {
+    return false;
+  }
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    try {
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(), 1500);
+      try {
+        const response = await fetchImpl(`${url.protocol}//${url.host}/api/tags`, { signal: controller.signal });
+        if (response && response.ok) return true;
+      } finally {
+        clearTimeout(abortTimer);
+      }
+    } catch { /* still starting */ }
+  }
+  return false;
+}
 
 // Persona briefs distilled from the owner's canon:
 // 《naic（奶茶）·角色设定·正式版》《角色卡-naic（奶茶）》《OC设定集-naic（奶茶）》
@@ -102,7 +160,7 @@ async function requestQwenReply({ character, history, bond, model = DEFAULT_QWEN
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(endpoint, {
+    const send = () => fetchImpl(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: JSON.stringify({
@@ -113,6 +171,15 @@ async function requestQwenReply({ character, history, bond, model = DEFAULT_QWEN
       }),
       signal: controller.signal,
     });
+    let response;
+    try {
+      response = await send();
+    } catch (error) {
+      // Only recover the real built-in fetch path; injected test fetches must
+      // never try to spawn an external process on the machine.
+      if (fetchImpl === globalThis.fetch && await ensureOllamaServer({ endpoint, fetchImpl })) response = await send();
+      else throw error;
+    }
     if (!response.ok) throw new Error(`qwen HTTP ${response.status}`);
     const data = await response.json();
     const text = sanitizeModelText(data && data.message ? data.message.content : data && data.response);
@@ -140,5 +207,6 @@ module.exports = {
   sanitizeModelText,
   disguiseReplyIsSafe,
   fallbackLine,
+  ensureOllamaServer,
   requestQwenReply,
 };
