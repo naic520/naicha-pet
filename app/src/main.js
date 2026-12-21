@@ -5,6 +5,7 @@ const path = require("node:path");
 const Store = require("electron-store");
 const { DEFAULT_DIALOGUE_PORT, createDialogueServer, cleanDialogueText } = require("./dialogue-server");
 const { DEFAULT_QWEN_MODEL, DEFAULT_QWEN_URL, requestQwenReply, fallbackLine } = require("./qwen-bridge");
+const { createFullscreenWatcher } = require("./fullscreen-watcher");
 const {
   CHARACTERS,
   FORM_ORDER,
@@ -69,6 +70,9 @@ if (!gotLock) {
   let dialogueApi = { running: false, port: DEFAULT_DIALOGUE_PORT, error: null };
   const conversation = [];
   let nextMessageId = 1;
+  let fullscreenWatcher = null;
+  let gameSuspend = false;
+  let gameResumeVisible = false;
   let localReply = {
     enabled: process.env.NAICHA_LOCAL_LLM !== "0",
     provider: "ollama",
@@ -245,7 +249,7 @@ if (!gotLock) {
   }
 
   function reassertTopmost() {
-    if (!win || win.isDestroyed() || !win.isVisible() || !state || !state.topmost) return;
+    if (gameSuspend || !win || win.isDestroyed() || !win.isVisible() || !state || !state.topmost) return;
     // Clicking the taskbar can bring its topmost band back above us even though
     // isAlwaysOnTop() still reports true. Re-issue the high-level topmost placement
     // so the seated sprite does not get hidden behind the taskbar again.
@@ -261,6 +265,7 @@ if (!gotLock) {
   }
 
   function showPet() {
+    if (gameSuspend) return;
     if (!win || win.isDestroyed()) return;
     if (!win.isVisible()) {
       win.showInactive();
@@ -274,7 +279,45 @@ if (!gotLock) {
     rebuildTrayMenu();
   }
 
+  function setGameSuspend(next) {
+    const value = Boolean(next);
+    if (value === gameSuspend) return;
+    if (value) {
+      gameSuspend = true;
+      drag = null;
+      gameResumeVisible = Boolean(win && !win.isDestroyed() && win.isVisible());
+      if (dialogueOpen && win && !win.isDestroyed()) win.setFocusable(false);
+      if (win && !win.isDestroyed()) win.hide();
+    } else {
+      gameSuspend = false;
+      if (gameResumeVisible && win && !win.isDestroyed()) {
+        win.showInactive();
+        ignoringMouse = false;
+        setIgnoreMouse(true);
+        applyAlwaysOnTop();
+        win.moveTop();
+        if (dialogueOpen) {
+          win.setFocusable(true);
+          win.focus();
+        }
+      }
+      gameResumeVisible = false;
+    }
+    rebuildTrayMenu();
+  }
+
+  function startFullscreenWatcher() {
+    try {
+      fullscreenWatcher = createFullscreenWatcher(setGameSuspend, (error) => {
+        console.error("Fullscreen watcher:", error.message || error);
+      });
+    } catch (error) {
+      console.error("Could not start fullscreen watcher:", error);
+    }
+  }
+
   function openDialogue() {
+    if (gameSuspend) return;
     if (!win || win.isDestroyed()) return;
     if (!win.isVisible()) showPet();
     dialogueOpen = true;
@@ -538,7 +581,7 @@ if (!gotLock) {
         click: (item) => setAutoLaunch(item.checked),
       },
       { type: "separator" },
-      visible ? { label: "隐藏桌宠", click: hidePet } : { label: "显示桌宠", click: showPet },
+      gameSuspend ? { label: "全屏应用中，已自动让位", enabled: false } : visible ? { label: "隐藏桌宠", click: hidePet } : { label: "显示桌宠", click: showPet },
       { type: "separator" },
       {
         label: "退出",
@@ -717,6 +760,7 @@ if (!gotLock) {
         draggedFromSeat: Boolean(drag && drag.lifted),
         dialogueApi: { ...dialogueApi },
         bond: bondSnapshot(),
+        gameSuspend,
         hotkeys: hotkeyStatus.map(({ accelerator, ok }) => ({ accelerator, ok })),
       };
     });
@@ -870,6 +914,7 @@ if (!gotLock) {
     registerIpc();
     registerHotkeys();
     startDialogueApi();
+    startFullscreenWatcher();
     startCursorTicker();
     topmostGuardTimer = setInterval(reassertTopmost, 300);
   }).catch((error) => {
@@ -889,6 +934,10 @@ if (!gotLock) {
 
   app.on("before-quit", () => {
     quitting = true;
+    if (fullscreenWatcher) {
+      fullscreenWatcher.stop();
+      fullscreenWatcher = null;
+    }
     if (cursorTimer) clearInterval(cursorTimer);
     cursorTimer = null;
     if (topmostGuardTimer) clearInterval(topmostGuardTimer);
