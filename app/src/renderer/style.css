@@ -402,19 +402,21 @@ body.form-naic #dialogue-form button {
 #bond-chip {
   position: absolute;
   z-index: 15;
-  top: 42px;
-  left: calc(100% + 4px);
+  top: 22px;
+  left: calc(100% - 2px);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px 3px 6px;
+  gap: 2px;
+  min-width: 32px;
+  padding: 4px 4px 5px;
   border: 1.5px solid rgba(125, 78, 88, 0.55);
-  border-radius: 999px;
+  border-radius: 14px;
   background: rgba(255, 248, 240, 0.9);
   color: #714653;
   font-size: 11px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.1;
   opacity: 0.86;
   pointer-events: none;
   transition: opacity 160ms ease;
@@ -427,10 +429,47 @@ body.form-naic #dialogue-form button {
   line-height: 1;
 }
 
+#bond-track {
+  position: relative;
+  display: block;
+  width: 8px;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid rgba(125, 78, 88, 0.35);
+  border-radius: 999px;
+  background: rgba(157, 111, 122, 0.18);
+}
+
+#bond-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: block;
+  width: 100%;
+  height: var(--bond-progress, 0%);
+  border-radius: 999px;
+  background: linear-gradient(to top, #d05b7e, #f2a4b9);
+  transition: height 320ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+#bond-score {
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+#bond-label {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+  opacity: 0.82;
+}
+
 #bond-gain {
   position: absolute;
-  top: -14px;
-  right: 1px;
+  top: -12px;
+  right: -6px;
   color: #c04c73;
   font-size: 11px;
   font-weight: 800;
@@ -472,6 +511,15 @@ body.form-naic #bond-chip {
 
 body.form-naic #bond-heart {
   color: #e691b2;
+}
+
+body.form-naic #bond-track {
+  border-color: rgba(200, 173, 225, 0.45);
+  background: rgba(203, 175, 228, 0.14);
+}
+
+body.form-naic #bond-fill {
+  background: linear-gradient(to top, #9f6ba9, #e6a8cc);
 }
 
 body.form-naic #bond-gain {

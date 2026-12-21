@@ -17,7 +17,9 @@
   const dialogueInput = document.getElementById("dialogue-input");
   const dialogueClose = document.getElementById("dialogue-close");
   const bondChip = document.getElementById("bond-chip");
-  const bondText = document.getElementById("bond-text");
+  const bondLabel = document.getElementById("bond-label");
+  const bondScore = document.getElementById("bond-score");
+  const bondFill = document.getElementById("bond-fill");
   const bondGain = document.getElementById("bond-gain");
 
   const IMAGE_DIR = new URL("../assets/frames/", location.href);
@@ -270,7 +272,11 @@
   function applyBond(info, delta = 0, levelUp = false) {
     if (!info) return;
     const max = info.max || 100;
-    bondText.textContent = `${info.label} ${info.points}/${max}`;
+    bondLabel.textContent = info.label;
+    bondScore.textContent = `${info.points}/${max}`;
+    const percent = max > 0 ? Math.max(0, Math.min(100, (info.points / max) * 100)) : 0;
+    bondFill.style.setProperty("--bond-progress", `${percent}%`);
+    bondFill.style.height = `${percent}%`;
     bondChip.title = `羁绊值 ${info.points}/${max} · 今日已获得 ${info.earnedToday || 0}/${info.dailyCap || 30}`;
     if (delta > 0) {
       bondGain.textContent = `+${delta}`;
