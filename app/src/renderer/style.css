@@ -402,17 +402,17 @@ body.form-naic #dialogue-form button {
 #bond-chip {
   position: absolute;
   z-index: 15;
-  top: 10px;
-  right: 12px;
+  top: 42px;
+  left: calc(100% + 4px);
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px 4px 8px;
+  gap: 4px;
+  padding: 3px 7px 3px 6px;
   border: 1.5px solid rgba(125, 78, 88, 0.55);
   border-radius: 999px;
   background: rgba(255, 248, 240, 0.9);
   color: #714653;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
   opacity: 0.86;
@@ -428,6 +428,9 @@ body.form-naic #dialogue-form button {
 }
 
 #bond-gain {
+  position: absolute;
+  top: -14px;
+  right: 1px;
   color: #c04c73;
   font-size: 11px;
   font-weight: 800;

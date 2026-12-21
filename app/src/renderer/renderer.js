@@ -270,7 +270,7 @@
   function applyBond(info, delta = 0, levelUp = false) {
     if (!info) return;
     const max = info.max || 100;
-    bondText.textContent = `${info.label} · ${info.points}/${max}`;
+    bondText.textContent = `${info.label} ${info.points}/${max}`;
     bondChip.title = `羁绊值 ${info.points}/${max} · 今日已获得 ${info.earnedToday || 0}/${info.dailyCap || 30}`;
     if (delta > 0) {
       bondGain.textContent = `+${delta}`;
