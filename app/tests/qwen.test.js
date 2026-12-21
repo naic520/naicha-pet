@@ -34,6 +34,8 @@ assert.deepEqual(messages.slice(1), [
   { role: "assistant", content: "欢迎回来呀！" },
 ]);
 assert.equal(toChatMessages("disguise", messages).length, 1);
+const bondMessages = toChatMessages("milk", [{ role: "user", text: "在吗" }], { label: "熟悉", points: 12, level: 2 });
+assert.match(bondMessages[0].content, /关系阶段：熟悉（羁绊值 12\/100/);
 
 assert.equal(sanitizeModelText("<think>internal</think>奶茶： 你好\n呀”"), "你好 呀");
 assert.equal(sanitizeModelText("“今天也辛苦啦。”"), "今天也辛苦啦。");

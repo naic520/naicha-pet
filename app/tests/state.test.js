@@ -8,7 +8,12 @@ const {
   FORM_ORDER,
   SIZES,
   DEFAULT_STATE,
+  BOND_MAX,
+  BOND_DAILY_CAP,
   normalizeState,
+  normalizeBond,
+  bondInfo,
+  addBond,
   currentExpression,
   nextExpression,
   toggleCharacter,
@@ -103,7 +108,7 @@ assert.equal(currentExpression({ character: "naic", expression: 2 }).key, "naic_
 // Every expression has visible UI copy.
 for (const id of FORM_ORDER) {
   assert.ok(CHARACTERS[id].expressions.every((x) => x.label && x.bubble));
-  for (const zone of ["head", "head2", "head3", "body", "body2", "body3", "tail", "tail2", "tail3", "drag", "drop", "idle", "thoughts", "sleepy", "wakeNatural", "wakeManual"]) {
+  for (const zone of ["head", "head2", "head3", "body", "body2", "body3", "tail", "tail2", "tail3", "drag", "drop", "idle", "thoughts", "sleepy", "wakeNatural", "wakeManual", "bondUp"]) {
     assert.ok(Array.isArray(CHARACTERS[id].lines[zone]) && CHARACTERS[id].lines[zone].length > 0, `${id} has no ${zone} lines`);
     assert.ok(CHARACTERS[id].lines[zone].every((line) => typeof line === "string" && line.length > 0));
   }
@@ -125,4 +130,42 @@ assert.ok(disguiseSpoken.every((line) => /[、…—]/.test(line)));
 const stuttered = disguiseSpoken.filter((line) => /[\u4e00-\u9fff]、[\u4e00-\u9fff]/.test(line)).length;
 assert.ok(stuttered >= Math.ceil(disguiseSpoken.length * 0.7), `too few stuttering lines: ${stuttered}/${disguiseSpoken.length}`);
 
+// Persistent bond value: clamped, daily cap resets on a new local day, six levels.
+const day1 = new Date(2026, 11, 20, 23, 0, 0);
+const day2 = new Date(2026, 11, 21, 0, 5, 0);
+assert.deepEqual(normalizeBond(null, day1), { points: 0, day: "2026-12-20", earnedToday: 0 });
+assert.equal(bondInfo(0).label, "初识");
+assert.equal(bondInfo(7).level, 1);
+assert.equal(bondInfo(8).label, "熟悉");
+assert.equal(bondInfo(24).label, "亲近");
+assert.equal(bondInfo(48).label, "信赖");
+assert.equal(bondInfo(76).label, "羁绊");
+assert.equal(bondInfo(BOND_MAX).label, "很重要");
+assert.equal(bondInfo(BOND_MAX).nextAt, null);
+let award = addBond(null, 5, day1);
+assert.equal(award.delta, 5);
+assert.equal(award.bond.points, 5);
+assert.equal(award.levelUp, false);
+award = addBond(award.bond, 5, day1);
+assert.equal(award.bond.points, 10);
+assert.equal(award.levelUp, true);
+assert.equal(award.info.label, "熟悉");
+for (let i = 0; i < 10; i += 1) award = addBond(award.bond, 5, day1);
+assert.equal(award.bond.points, 30);
+assert.equal(award.bond.earnedToday, 30);
+const capped = addBond(award.bond, 5, day1);
+assert.equal(capped.delta, 0);
+assert.equal(capped.cappedByDaily, true);
+const nextDay = addBond(capped.bond, 3, day2);
+assert.equal(nextDay.delta, 3);
+assert.equal(nextDay.bond.points, 33);
+assert.equal(nextDay.bond.earnedToday, 3);
+assert.equal(nextDay.bond.day, "2026-12-21");
+const nearlyFull = addBond({ points: 98, day: "2026-12-21", earnedToday: 0 }, 5, day2);
+assert.equal(nearlyFull.bond.points, BOND_MAX);
+assert.equal(nearlyFull.delta, 2);
+assert.equal(nearlyFull.cappedByMax, true);
+assert.equal(nearlyFull.levelUp, true);
+assert.ok(BOND_DAILY_CAP === 30 && BOND_MAX === 100);
+console.log("bond assertions passed");
 console.log("state.test.js: all assertions passed");

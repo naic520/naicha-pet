@@ -16,6 +16,9 @@
   const dialogueForm = document.getElementById("dialogue-form");
   const dialogueInput = document.getElementById("dialogue-input");
   const dialogueClose = document.getElementById("dialogue-close");
+  const bondChip = document.getElementById("bond-chip");
+  const bondText = document.getElementById("bond-text");
+  const bondGain = document.getElementById("bond-gain");
 
   const IMAGE_DIR = new URL("../assets/frames/", location.href);
   const RIG_DIR = new URL("../assets/rig/", location.href);
@@ -39,6 +42,10 @@
   let bubbleTimer = null;
   let dialogueOpen = false;
   let dialogueWaiting = false;
+  let bondGainTimer = null;
+  let bondPulseTimer = null;
+  let bondCelebrateTimer = null;
+  let bondCelebratePending = false;
   let interactive = false;
   let pointerDown = false;
   let dragStarted = false;
@@ -232,6 +239,55 @@
     bubble.setAttribute("aria-hidden", "true");
   }
 
+  function scheduleBondCelebration() {
+    bondCelebratePending = true;
+    clearTimeout(bondCelebrateTimer);
+    const tryShow = () => {
+      if (!bondCelebratePending) return;
+      if (!state || pointerDown || document.hidden || dialogueWaiting) {
+        bondCelebrateTimer = setTimeout(tryShow, 400);
+        return;
+      }
+      // A level-up is worth waking her for; otherwise a nap (whose "z z Z"
+      // bubble stays up for a minute) or a dashed idle-thought bubble would
+      // starve this queued line indefinitely.
+      const justWoke = napActive;
+      if (napActive) wakeFromNap("manual");
+      if (bubble.classList.contains("visible") && !justWoke && !bubble.classList.contains("thought")) {
+        bondCelebrateTimer = setTimeout(tryShow, 400);
+        return;
+      }
+      bondCelebratePending = false;
+      if (bubble.classList.contains("visible")) hideBubble();
+      const line = pickLine(currentForm(), "bondUp");
+      if (!line) return;
+      showBubble(line, 3400, "speech");
+      pop();
+    };
+    bondCelebrateTimer = setTimeout(tryShow, 500);
+  }
+
+  function applyBond(info, delta = 0, levelUp = false) {
+    if (!info) return;
+    const max = info.max || 100;
+    bondText.textContent = `${info.label} · ${info.points}/${max}`;
+    bondChip.title = `羁绊值 ${info.points}/${max} · 今日已获得 ${info.earnedToday || 0}/${info.dailyCap || 30}`;
+    if (delta > 0) {
+      bondGain.textContent = `+${delta}`;
+      clearTimeout(bondGainTimer);
+      clearTimeout(bondPulseTimer);
+      bondChip.classList.remove("pulse");
+      void bondChip.offsetWidth;
+      bondChip.classList.add("pulse");
+      bondGainTimer = setTimeout(() => { bondGain.textContent = ""; }, 950);
+      bondPulseTimer = setTimeout(() => bondChip.classList.remove("pulse"), 500);
+    }
+    if (levelUp) {
+      bondChip.classList.add("celebrate");
+      scheduleBondCelebration();
+    }
+  }
+
   function animateSprite(frames, options) {
     if (typeof spriteMotion.animate !== "function") return null;
     // One transform animation owner at a time. Starting a new gesture cancels the
@@ -384,6 +440,7 @@
     if (!form) return;
     const level = nextInteractionLevel(zone);
     lastTouchAt = performance.now();
+    if (typeof window.petAPI.touchBond === "function") window.petAPI.touchBond().catch(() => {});
     const text = pickLine(form, level === 1 ? zone : `${zone}${level}`) || pickLine(form, zone);
     const soft = state.character === "milk" || state.character === "disguise";
     stopBlinkTimers();
@@ -1033,6 +1090,7 @@
   async function init() {
     const bootstrap = await window.petAPI.getBootstrap();
     catalog = bootstrap.catalog;
+    applyBond(bootstrap.bond);
 
     // Warm the image cache so expression switches and blinks are immediate.
     for (const form of catalog) {
@@ -1052,6 +1110,9 @@
     bindDialogueInput();
     window.petAPI.onState((next) => {
       applyState(next);
+    });
+    window.petAPI.onBond((payload) => {
+      if (payload) applyBond(payload.bond, payload.delta, payload.levelUp);
     });
 
     await applyState(bootstrap.state);

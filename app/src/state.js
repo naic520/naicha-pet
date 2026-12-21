@@ -101,6 +101,10 @@ const CHARACTERS = Object.freeze({
         "刚才被摸头的地方……好像还留着一点暖意。",
         "嘿嘿……下次再摸得轻一点，也不介意。",
       ]),
+      bondUp: Object.freeze([
+        "嘿嘿……我们是不是，更亲近一点了？",
+        "谢谢你一直陪我。你的事，我都有好好记住哦。",
+      ]),
       sleepy: Object.freeze([
         "哈啊……有一点困了。",
         "就眯一小会儿……",
@@ -213,6 +217,10 @@ const CHARACTERS = Object.freeze({
         "……刚才，手放在哪里了。",
         "……算了。只此一次。",
       ]),
+      bondUp: Object.freeze([
+        "……别误会。只是记了你一笔好的。",
+        "……你还在。那就，再多待一会儿。",
+      ]),
       sleepy: Object.freeze([
         "……闭目养神。",
         "……安静一会儿。",
@@ -324,6 +332,10 @@ const CHARACTERS = Object.freeze({
         "刚、刚才……被、被摸头的地方……还、还暖暖的……",
         "嘿、嘿嘿……下、下次……轻、轻一点，也、也可以……",
       ]),
+      bondUp: Object.freeze([
+        "刚、刚才……我、我是不是……被你看见了一点……",
+        "这、这不算什么……只是、只是账上……多了一笔。",
+      ]),
       sleepy: Object.freeze([
         "哈、哈啊……有、有一点困了。",
         "就、就眯……眯一小会儿……",
@@ -346,6 +358,66 @@ const CHARACTERS = Object.freeze({
 const FORM_ORDER = Object.freeze(["milk", "naic", "disguise"]);
 const SIZES = Object.freeze([220]);
 const DEFAULT_STATE = Object.freeze({ character: "milk", expression: 0, size: 220, topmost: true, dock: "bottom" });
+const BOND_MAX = 100;
+const BOND_DAILY_CAP = 30;
+const BOND_LEVELS = Object.freeze([
+  Object.freeze({ level: 1, min: 0, key: "new", label: "初识" }),
+  Object.freeze({ level: 2, min: 8, key: "familiar", label: "熟悉" }),
+  Object.freeze({ level: 3, min: 24, key: "close", label: "亲近" }),
+  Object.freeze({ level: 4, min: 48, key: "trusted", label: "信赖" }),
+  Object.freeze({ level: 5, min: 76, key: "bonded", label: "羁绊" }),
+  Object.freeze({ level: 6, min: 100, key: "special", label: "很重要" }),
+]);
+
+function bondDayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function normalizeBond(raw, now = new Date()) {
+  const input = raw && typeof raw === "object" ? raw : {};
+  const points = Number.isFinite(input.points) ? Math.max(0, Math.min(BOND_MAX, Math.floor(input.points))) : 0;
+  const today = bondDayKey(now);
+  const sameDay = input.day === today;
+  const earnedToday = sameDay && Number.isFinite(input.earnedToday)
+    ? Math.max(0, Math.min(BOND_DAILY_CAP, Math.floor(input.earnedToday)))
+    : 0;
+  return { points, day: today, earnedToday };
+}
+
+function bondInfo(points) {
+  const safe = Number.isFinite(points) ? Math.max(0, Math.min(BOND_MAX, Math.floor(points))) : 0;
+  let index = 0;
+  for (let i = 0; i < BOND_LEVELS.length; i += 1) {
+    if (safe >= BOND_LEVELS[i].min) index = i;
+  }
+  const current = BOND_LEVELS[index];
+  const next = BOND_LEVELS[index + 1] || null;
+  return {
+    points: safe,
+    max: BOND_MAX,
+    level: current.level,
+    key: current.key,
+    label: current.label,
+    nextAt: next ? next.min : null,
+    nextLabel: next ? next.label : null,
+    progressPct: next ? Math.round(((safe - current.min) / (next.min - current.min)) * 100) : 100,
+  };
+}
+
+function addBond(raw, amount, now = new Date()) {
+  const before = normalizeBond(raw, now);
+  const requested = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+  const delta = Math.min(requested, BOND_MAX - before.points, BOND_DAILY_CAP - before.earnedToday);
+  const next = { points: before.points + delta, day: before.day, earnedToday: before.earnedToday + delta };
+  return {
+    bond: next,
+    delta,
+    info: bondInfo(next.points),
+    levelUp: bondInfo(next.points).level > bondInfo(before.points).level,
+    cappedByDaily: delta < requested && before.earnedToday >= BOND_DAILY_CAP,
+    cappedByMax: delta < requested && next.points >= BOND_MAX,
+  };
+}
 
 function normalizeState(raw) {
   const input = raw && typeof raw === "object" ? raw : {};
@@ -410,7 +482,13 @@ module.exports = {
   FORM_ORDER,
   SIZES,
   DEFAULT_STATE,
+  BOND_MAX,
+  BOND_DAILY_CAP,
+  BOND_LEVELS,
   normalizeState,
+  normalizeBond,
+  bondInfo,
+  addBond,
   currentExpression,
   nextExpression,
   toggleCharacter,

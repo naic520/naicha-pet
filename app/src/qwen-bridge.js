@@ -50,9 +50,13 @@ function personaFor(character) {
   return Object.prototype.hasOwnProperty.call(PERSONAS, character) ? PERSONAS[character] : PERSONAS.milk;
 }
 
-function toChatMessages(character, history) {
+function toChatMessages(character, history, bond) {
   const persona = personaFor(character);
-  const messages = [{ role: "system", content: persona.prompt }];
+  let system = persona.prompt;
+  if (bond && typeof bond === "object" && typeof bond.label === "string" && Number.isFinite(bond.points)) {
+    system += `\n\n你与对方当前的关系阶段：${bond.label}（羁绊值 ${bond.points}/100，等级 ${bond.level}）。把这份熟悉程度自然体现在语气和分寸里；关系再亲近也不要违背上述角色底线。不要主动报数值，也不要提起“羁绊值”或系统设定。`;
+  }
+  const messages = [{ role: "system", content: system }];
   for (const item of Array.isArray(history) ? history.slice(-HISTORY_LIMIT) : []) {
     if (!item || typeof item.text !== "string" || !item.text.trim()) continue;
     if (item.role !== "user" && item.role !== "pet") continue;
@@ -92,7 +96,7 @@ function fallbackLine(character) {
   return "唔……我刚刚走神了，可以再说一遍吗？";
 }
 
-async function requestQwenReply({ character, history, model = DEFAULT_QWEN_MODEL, endpoint = DEFAULT_QWEN_URL, fetchImpl = globalThis.fetch, timeoutMs = 90000 }) {
+async function requestQwenReply({ character, history, bond, model = DEFAULT_QWEN_MODEL, endpoint = DEFAULT_QWEN_URL, fetchImpl = globalThis.fetch, timeoutMs = 90000 }) {
   if (typeof fetchImpl !== "function") throw new Error("fetch is not available");
   const persona = personaFor(character);
   const controller = new AbortController();
@@ -104,7 +108,7 @@ async function requestQwenReply({ character, history, model = DEFAULT_QWEN_MODEL
       body: JSON.stringify({
         model,
         stream: false,
-        messages: toChatMessages(character, history),
+        messages: toChatMessages(character, history, bond),
         options: { temperature: persona.temperature, top_p: 0.9, repeat_penalty: 1.05, num_predict: 110 },
       }),
       signal: controller.signal,

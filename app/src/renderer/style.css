@@ -397,6 +397,84 @@ body.form-naic #dialogue-form button {
   color: #ffe6e8;
 }
 
+/* Persistent bond indicator. Decorative (pointer-events: none) so transparent
+   parts of the window still pass clicks through to the desktop. */
+#bond-chip {
+  position: absolute;
+  z-index: 15;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 8px;
+  border: 1.5px solid rgba(125, 78, 88, 0.55);
+  border-radius: 999px;
+  background: rgba(255, 248, 240, 0.9);
+  color: #714653;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  opacity: 0.86;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+  white-space: nowrap;
+}
+
+#bond-heart {
+  color: #c65378;
+  font-size: 14px;
+  line-height: 1;
+}
+
+#bond-gain {
+  color: #c04c73;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#bond-chip.pulse {
+  animation: bondPulse 460ms ease;
+}
+
+#bond-chip.pulse #bond-heart {
+  animation: bondHeart 460ms ease;
+}
+
+#bond-chip.celebrate {
+  border-color: #d46d91;
+  box-shadow: 0 0 0 3px rgba(222, 130, 160, 0.22);
+}
+
+@keyframes bondPulse {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes bondHeart {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.35) rotate(-8deg); }
+}
+
+body.dialogue-open #bond-chip {
+  opacity: 0;
+}
+
+body.form-naic #bond-chip {
+  border-color: rgba(164, 140, 196, 0.65);
+  background: rgba(43, 32, 56, 0.92);
+  color: #ffe6e8;
+}
+
+body.form-naic #bond-heart {
+  color: #e691b2;
+}
+
+body.form-naic #bond-gain {
+  color: #f4b6ce;
+}
+
 #hint {
   display: none;
 }

@@ -19,8 +19,10 @@ contextBridge.exposeInMainWorld("petAPI", {
   showMenu: () => ipcRenderer.send("pet:show-context-menu"),
   setDialogueOpen: (open) => ipcRenderer.send("pet:set-dialogue-open", Boolean(open)),
   sendUserMessage: (text) => ipcRenderer.invoke("pet:send-user-message", text),
+  touchBond: () => ipcRenderer.invoke("pet:touch-bond"),
   onState: (callback) => subscribe("pet:state", callback),
   onCursor: (callback) => subscribe("pet:cursor", callback),
   onDialogueOpen: (callback) => subscribe("pet:open-dialogue", callback),
   onDialogue: (callback) => subscribe("pet:say", callback),
+  onBond: (callback) => subscribe("pet:bond", callback),
 });

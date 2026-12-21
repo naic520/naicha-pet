@@ -10,7 +10,11 @@ const {
   FORM_ORDER,
   SIZES,
   DEFAULT_STATE,
+  BOND_DAILY_CAP,
   normalizeState,
+  normalizeBond,
+  bondInfo,
+  addBond,
   currentExpression,
   nextExpression,
   toggleCharacter,
@@ -76,6 +80,8 @@ if (!gotLock) {
     lastLatencyMs: null,
   };
   let localReplyQueue = Promise.resolve();
+  let bond = { points: 0, day: "", earnedToday: 0 };
+  const bondCooldowns = new Map();
 
   function isFromPet(event) {
     return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
@@ -306,6 +312,45 @@ if (!gotLock) {
     return { messages: conversation.filter((message) => message.id > after), next: Math.max(after, lastId) };
   }
 
+  const BOND_RULES = Object.freeze({
+    touch: Object.freeze({ points: 1, cooldownMs: 1200 }),
+    chat: Object.freeze({ points: 1, cooldownMs: 0 }),
+    reply: Object.freeze({ points: 2, cooldownMs: 0 }),
+  });
+
+  function bondSnapshot() {
+    return { ...bondInfo(bond.points), earnedToday: bond.earnedToday, dailyCap: BOND_DAILY_CAP };
+  }
+
+  function broadcastBond(result) {
+    if (!win || win.isDestroyed()) return;
+    win.webContents.send("pet:bond", {
+      bond: bondSnapshot(),
+      delta: result ? result.delta : 0,
+      levelUp: Boolean(result && result.levelUp),
+      cappedByDaily: Boolean(result && result.cappedByDaily),
+      cappedByMax: Boolean(result && result.cappedByMax),
+    });
+  }
+
+  function awardBond(kind) {
+    const rule = BOND_RULES[kind];
+    if (!rule) return null;
+    const now = Date.now();
+    if (now - (bondCooldowns.get(kind) || 0) < rule.cooldownMs) return null;
+    const result = addBond(bond, rule.points, new Date(now));
+    const dayChanged = result.bond.day !== bond.day;
+    bond = result.bond;
+    bondCooldowns.set(kind, now);
+    if (result.delta <= 0 && !dayChanged) return result;
+    if (store) store.set("bond", bond);
+    if (result.delta > 0) {
+      broadcastBond(result);
+      rebuildTrayMenu();
+    }
+    return result;
+  }
+
   async function generateLocalReply(userMessage, character) {
     if (!localReply.enabled) return;
     localReply.status = "thinking";
@@ -317,6 +362,7 @@ if (!gotLock) {
         history: snapshot,
         model: localReply.model,
         endpoint: localReply.endpoint,
+        bond: bondInfo(bond.points),
       });
       if (!result.valid) {
         // The disguised-maid persona has strict wording. Give the model one
@@ -329,12 +375,14 @@ if (!gotLock) {
           }]),
           model: localReply.model,
           endpoint: localReply.endpoint,
+          bond: bondInfo(bond.points),
         });
       }
       const usedFallback = !result.valid;
       const text = result.valid ? result.text : fallbackLine(character);
       const duration = Math.min(12000, Math.max(2600, 2300 + Array.from(text).length * 95));
       const petMessage = recordMessage("pet", text, usedFallback ? "qwen-fallback" : "qwen", { duration, character });
+      if (!usedFallback) awardBond("reply");
       localReply.lastLatencyMs = Date.now() - startedAt;
       localReply.lastError = usedFallback ? "reply failed persona wording check" : null;
       if (win && !win.isDestroyed()) {
@@ -373,6 +421,7 @@ if (!gotLock) {
       visible: Boolean(win && !win.isDestroyed() && win.isVisible()),
       dialogueOpen,
       lastMessageId: nextMessageId - 1,
+      bond: bondSnapshot(),
       localReply: {
         enabled: localReply.enabled,
         provider: localReply.provider,
@@ -451,6 +500,7 @@ if (!gotLock) {
     const visible = Boolean(win && !win.isDestroyed() && win.isVisible());
     const template = [
       { label: `奶茶桌宠 · ${CHARACTERS[state.character].name} · ${expressionLabel()}`, enabled: false },
+      { label: `羁绊 · ${bondInfo(bond.points).label}（${bond.points}/100）· 今日已获得 ${bond.earnedToday}/${BOND_DAILY_CAP}`, enabled: false },
       { label: "快捷键  Ctrl+Alt+M 切形态 · Ctrl+Alt+E 换表情 · Ctrl+Alt+T 对话 · Ctrl+Alt+0 召回", enabled: false },
       { type: "separator" },
       ...FORM_ORDER.map((id) => ({
@@ -631,7 +681,7 @@ if (!gotLock) {
   function registerIpc() {
     ipcMain.handle("pet:get-bootstrap", (event) => {
       if (!isFromPet(event)) return null;
-      return { state: publicState(), catalog: characterCatalog(), sizes: SIZES };
+      return { state: publicState(), catalog: characterCatalog(), sizes: SIZES, bond: bondSnapshot() };
     });
 
     ipcMain.handle("pet:cycle-expression", (event) => {
@@ -666,6 +716,7 @@ if (!gotLock) {
         dragging: Boolean(drag),
         draggedFromSeat: Boolean(drag && drag.lifted),
         dialogueApi: { ...dialogueApi },
+        bond: bondSnapshot(),
         hotkeys: hotkeyStatus.map(({ accelerator, ok }) => ({ accelerator, ok })),
       };
     });
@@ -689,8 +740,19 @@ if (!gotLock) {
       const checked = cleanDialogueText(rawText);
       if (checked.error) return { ok: false, error: checked.error };
       const message = recordMessage("user", checked.text, "desktop");
+      awardBond("chat");
       enqueueLocalReply(message);
       return { ok: true, id: message.id, localReply: localReply.enabled };
+    });
+
+    ipcMain.handle("pet:touch-bond", (event) => {
+      if (!isFromPet(event)) return { ok: false, delta: 0 };
+      const result = awardBond("touch");
+      return {
+        ok: true,
+        delta: result ? result.delta : 0,
+        levelUp: Boolean(result && result.levelUp),
+      };
     });
 
     ipcMain.on("pet:drag-start", (event) => {
@@ -800,6 +862,8 @@ if (!gotLock) {
   app.whenReady().then(() => {
     store = new Store({ name: "settings", defaults: { state: DEFAULT_STATE } });
     state = normalizeState(store.get("state", DEFAULT_STATE));
+    bond = normalizeBond(store.get("bond", {}));
+    store.set("bond", bond);
 
     createTray();
     createWindow();
